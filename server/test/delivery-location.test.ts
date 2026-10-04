@@ -65,7 +65,7 @@ describe('Delivery location validation', () => {
 
   it.each(['pickup_lat', 'pickup_lng', 'dropoff_lat', 'dropoff_lng'])(
     'rejects non-finite %s from internal callers', (field) => {
-      const service = new DeliveryService(new DeliveryRepository(context.db), new VehicleRepository(context.db), new GeoService());
+      const service = new DeliveryService(new DeliveryRepository(context.db), new VehicleRepository(context.db), new GeoService(), context.db);
       for (const value of [NaN, Infinity, -Infinity]) {
         expect(() => service.createDelivery({ ...valid, [field]: value })).toThrow(/finite number/);
       }

@@ -109,6 +109,7 @@ client/src/local/ browser workspace store, offline worker registration and updat
 The stop planner lives in `shared/`: `stops.ts` (CSV reader), `planner.ts` (nearest neighbour, 2-opt, schedule and time windows), `workspace.ts` (saved data and edits), `planExport.ts` (CSV, GPX, links) and `projection.ts` (map fitting).
 
 - **Ping handling.** `POST /api/telemetry/ingest` validates the report, evaluates the alert rules against the previous position, stores the ping and any alerts, updates the vehicle, then recomputes ETAs and arrival for its deliveries. Alerts come back in the response.
+- **Delivery writes.** Creation, assignment and manual status transitions run in SQLite transactions together with their vehicle updates. Failed writes roll back the entire operation, so a retry starts from the previous state.
 - **Routes.** The client builds routes from vehicles and deliveries with `buildFleetRoutes`: each vehicle with dispatched or in-transit deliveries gets its stops ordered nearest first from its current position.
 - **Demo mode.** `vite --mode pages` sets the base path and `VITE_DEMO_MODE`. The client then uses `createDemoBackend`, which applies the same shared rules to in-memory sample data.
 - **Docker.** The image builds both workspaces, runs `node dist/server/src/index.js` as a non-root user, serves the built client and keeps the database in the `/data` volume.
@@ -142,7 +143,7 @@ All responses are `{ success, data }` or `{ success: false, error }`.
 npm test
 ```
 
-104 server tests cover the routes, validation errors, status transitions, alert rules, metrics and the route heuristic (including a case where it is not optimal) using in-memory SQLite. 160 client tests cover the console with React Testing Library against a `fetch` stub, the demo backend and the demo bar, plus the stop planner: the CSV reader, map fitting, 2-opt (never longer than its input, with a pinned result), haversine distance, time-window warnings, GPX validity, link splitting, the browser workspace store, the offline worker and update notice, the built page's Content-Security-Policy, and the planner screens with accessibility checks. Timers are faked, so the suites do not sleep. CI runs lint, tests, both builds and a Docker build on Node 22 and 24.
+104 server tests cover the routes, validation errors, status transitions, alert rules, metrics and the route heuristic (including a case where it is not optimal) using in-memory SQLite. Failure-injection tests verify delivery rollback and retry after rejected database writes. 160 client tests cover the console with React Testing Library against a `fetch` stub, the demo backend and the demo bar, plus the stop planner: the CSV reader, map fitting, 2-opt (never longer than its input, with a pinned result), haversine distance, time-window warnings, GPX validity, link splitting, the browser workspace store, the offline worker and update notice, the built page's Content-Security-Policy, and the planner screens with accessibility checks. Timers are faked, so the suites do not sleep. CI runs lint, tests, both builds and a Docker build on Node 22 and 24.
 
 The client suite includes automated accessibility checks (axe, WCAG 2 A and AA rules) for the map view, the table view and the new delivery dialog. Color contrast is checked outside jsdom, because jsdom does not compute colors.
 
@@ -159,7 +160,7 @@ The client suite includes automated accessibility checks (axe, WCAG 2 A and AA r
 - The console polls the API every 3.5 seconds. There is no push channel, so it is not a live tracker; positions are whatever the last ping said.
 - Position pings are stored but not read back. There is no history view.
 - There is no authentication, and vehicles and zones cannot be created from the console.
-- SQLite calls are synchronous and multi-step changes (such as assigning a vehicle) are not wrapped in a transaction. That suits one dispatcher and a few vehicles.
+- SQLite calls are synchronous. Delivery commands use transactions; telemetry ingestion still writes pings, alerts, positions and ETAs separately and can leave partial changes if a write fails.
 - Zones are circles only.
 
 The decisions behind these choices are in [docs/adr](docs/adr).
@@ -169,7 +170,7 @@ The decisions behind these choices are in [docs/adr](docs/adr).
 - Road-aware distances and a solver that plans around time windows.
 - Vehicle and zone management in the console.
 - A ping history per vehicle.
-- Transactions around multi-step changes.
+- Transactions around telemetry ingestion.
 
 ## License
 
