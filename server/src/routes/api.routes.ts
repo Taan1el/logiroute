@@ -24,7 +24,7 @@ export function createApiRouter(db: DatabaseSync): Router {
 
   // Services
   const geoService = new GeoService();
-  const telemetryService = new TelemetryService(vehicleRepo, geofenceRepo, alertRepo, deliveryRepo, geoService);
+  const telemetryService = new TelemetryService(vehicleRepo, geofenceRepo, alertRepo, deliveryRepo, geoService, db);
   const deliveryService = new DeliveryService(deliveryRepo, vehicleRepo, geoService, db);
   const fleetService = new FleetService(vehicleRepo, geofenceRepo, alertRepo, deliveryRepo);
 

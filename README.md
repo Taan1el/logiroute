@@ -143,7 +143,7 @@ All responses are `{ success, data }` or `{ success: false, error }`.
 npm test
 ```
 
-104 server tests cover the routes, validation errors, status transitions, alert rules, metrics and the route heuristic (including a case where it is not optimal) using in-memory SQLite. Failure-injection tests verify delivery rollback and retry after rejected database writes. 160 client tests cover the console with React Testing Library against a `fetch` stub, the demo backend and the demo bar, plus the stop planner: the CSV reader, map fitting, 2-opt (never longer than its input, with a pinned result), haversine distance, time-window warnings, GPX validity, link splitting, the browser workspace store, the offline worker and update notice, the built page's Content-Security-Policy, and the planner screens with accessibility checks. Timers are faked, so the suites do not sleep. CI runs lint, tests, both builds and a Docker build on Node 22 and 24.
+104 server tests cover the routes, validation errors, status transitions, alert rules, metrics and the route heuristic (including a case where it is not optimal) using in-memory SQLite. Failure-injection tests verify delivery and telemetry rollback and retry after rejected database writes, including threshold alerts and multiple delivery updates. Failure-injection tests verify delivery rollback and retry after rejected database writes. 160 client tests cover the console with React Testing Library against a `fetch` stub, the demo backend and the demo bar, plus the stop planner: the CSV reader, map fitting, 2-opt (never longer than its input, with a pinned result), haversine distance, time-window warnings, GPX validity, link splitting, the browser workspace store, the offline worker and update notice, the built page's Content-Security-Policy, and the planner screens with accessibility checks. Timers are faked, so the suites do not sleep. CI runs lint, tests, both builds and a Docker build on Node 22 and 24.
 
 The client suite includes automated accessibility checks (axe, WCAG 2 A and AA rules) for the map view, the table view and the new delivery dialog. Color contrast is checked outside jsdom, because jsdom does not compute colors.
 
@@ -160,7 +160,7 @@ The client suite includes automated accessibility checks (axe, WCAG 2 A and AA r
 - The console polls the API every 3.5 seconds. There is no push channel, so it is not a live tracker; positions are whatever the last ping said.
 - Position pings are stored but not read back. There is no history view.
 - There is no authentication, and vehicles and zones cannot be created from the console.
-- SQLite calls are synchronous. Delivery commands use transactions; telemetry ingestion still writes pings, alerts, positions and ETAs separately and can leave partial changes if a write fails.
+- SQLite calls are synchronous. Delivery commands and telemetry reports each use a transaction; separate requests are independent. Reports have no idempotency key, so resending a successfully committed report stores another ping.
 - Zones are circles only.
 
 The decisions behind these choices are in [docs/adr](docs/adr).
@@ -170,7 +170,6 @@ The decisions behind these choices are in [docs/adr](docs/adr).
 - Road-aware distances and a solver that plans around time windows.
 - Vehicle and zone management in the console.
 - A ping history per vehicle.
-- Transactions around telemetry ingestion.
 
 ## License
 

@@ -1,3 +1,4 @@
+import type { DatabaseSync } from 'node:sqlite';
 import { VehicleRepository } from '../repositories/vehicle.repository.js';
 import { GeofenceRepository } from '../repositories/geofence.repository.js';
 import { AlertRepository } from '../repositories/alert.repository.js';
@@ -12,7 +13,8 @@ export class TelemetryService {
     private geofenceRepo: GeofenceRepository,
     private alertRepo: AlertRepository,
     private deliveryRepo: DeliveryRepository,
-    private geoService: GeoService
+    private geoService: GeoService,
+    private db: DatabaseSync
   ) {}
 
   ingest(dto: IngestTelemetryDto): { vehicle: Vehicle; triggeredAlerts: AlertEvent[] } {
@@ -20,49 +22,57 @@ export class TelemetryService {
     if (invalid) {
       throw new Error(invalid);
     }
-    const previous = this.vehicleRepo.getVehicleById(dto.vehicle_id);
-    if (!previous) {
-      throw new Error(`Vehicle not found: ${dto.vehicle_id}`);
-    }
-
-    const outcome = evaluateTelemetry(previous, dto, this.geofenceRepo.listGeofences());
-
-    this.alertRepo.recordTelemetryPing({
-      vehicle_id: dto.vehicle_id,
-      lat: dto.lat,
-      lng: dto.lng,
-      speed_kmh: outcome.speed_kmh,
-      battery_percent: outcome.battery_percent,
-      heading_deg: outcome.heading_deg,
-    });
-    this.vehicleRepo.updatePosition(
-      dto.vehicle_id,
-      dto.lat,
-      dto.lng,
-      outcome.speed_kmh,
-      outcome.heading_deg,
-      outcome.battery_percent
-    );
-
-    const triggeredAlerts = outcome.alerts.map((alert) =>
-      this.alertRepo.createAlert({ vehicle_id: dto.vehicle_id, ...alert })
-    );
-
-    const updates = progressDeliveries(
-      this.deliveryRepo.listDeliveries(),
-      dto.vehicle_id,
-      { lat: dto.lat, lng: dto.lng },
-      outcome.speed_kmh,
-      (a, b) => this.geoService.haversineDistanceKm(a, b)
-    );
-    for (const update of updates) {
-      if (update.arrived) {
-        this.deliveryRepo.updateStatus(update.id, 'arrived_at_hub', 0);
-      } else {
-        this.deliveryRepo.updateEta(update.id, update.eta_minutes);
+    this.db.exec('BEGIN IMMEDIATE');
+    try {
+      const previous = this.vehicleRepo.getVehicleById(dto.vehicle_id);
+      if (!previous) {
+        throw new Error(`Vehicle not found: ${dto.vehicle_id}`);
       }
-    }
 
-    return { vehicle: this.vehicleRepo.getVehicleById(dto.vehicle_id)!, triggeredAlerts };
+      const outcome = evaluateTelemetry(previous, dto, this.geofenceRepo.listGeofences());
+
+      this.alertRepo.recordTelemetryPing({
+        vehicle_id: dto.vehicle_id,
+        lat: dto.lat,
+        lng: dto.lng,
+        speed_kmh: outcome.speed_kmh,
+        battery_percent: outcome.battery_percent,
+        heading_deg: outcome.heading_deg,
+      });
+      this.vehicleRepo.updatePosition(
+        dto.vehicle_id,
+        dto.lat,
+        dto.lng,
+        outcome.speed_kmh,
+        outcome.heading_deg,
+        outcome.battery_percent
+      );
+
+      const triggeredAlerts = outcome.alerts.map((alert) =>
+        this.alertRepo.createAlert({ vehicle_id: dto.vehicle_id, ...alert })
+      );
+
+      const updates = progressDeliveries(
+        this.deliveryRepo.listDeliveries(),
+        dto.vehicle_id,
+        { lat: dto.lat, lng: dto.lng },
+        outcome.speed_kmh,
+        (a, b) => this.geoService.haversineDistanceKm(a, b)
+      );
+      for (const update of updates) {
+        if (update.arrived) {
+          this.deliveryRepo.updateStatus(update.id, 'arrived_at_hub', 0);
+        } else {
+          this.deliveryRepo.updateEta(update.id, update.eta_minutes);
+        }
+      }
+
+      const result = { vehicle: this.vehicleRepo.getVehicleById(dto.vehicle_id)!, triggeredAlerts };
+      this.db.exec('COMMIT');
+      return result;
+    } catch (error) {
+      this.db.exec('ROLLBACK');
+      throw error;
+    }
   }
 }
