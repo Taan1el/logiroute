@@ -1,3 +1,4 @@
+import { RequestError } from './request-error.js';
 import { VehicleRepository } from '../repositories/vehicle.repository.js';
 import { GeofenceRepository } from '../repositories/geofence.repository.js';
 import { AlertRepository } from '../repositories/alert.repository.js';
@@ -24,14 +25,14 @@ export class FleetService {
   updateVehicleStatus(id: string, status: VehicleStatus): Vehicle {
     const vehicle = this.vehicleRepo.getVehicleById(id);
     if (!vehicle) {
-      throw new Error(`Vehicle not found: ${id}`);
+      throw new RequestError(`Vehicle not found: ${id}`, 404);
     }
     const hasActive = this.deliveryRepo
       .listDeliveries()
       .some((d) => d.vehicle_id === id && (d.status === 'dispatched' || d.status === 'in_transit'));
     const blocked = checkVehicleStatusChange(vehicle, status, hasActive);
     if (blocked) {
-      throw new Error(blocked);
+      throw new RequestError(blocked);
     }
     this.vehicleRepo.updateStatus(id, status);
     return this.vehicleRepo.getVehicleById(id)!;
@@ -52,7 +53,7 @@ export class FleetService {
   }): Geofence {
     const invalid = validateGeofenceInput(dto as unknown as Record<string, unknown>);
     if (invalid) {
-      throw new Error(invalid);
+      throw new RequestError(invalid);
     }
     return this.geofenceRepo.createGeofence({ ...dto, name: dto.name.trim() });
   }

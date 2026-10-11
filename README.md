@@ -147,6 +147,8 @@ npm test
 
 The client suite includes automated accessibility checks (axe, WCAG 2 A and AA rules) for the map view, the table view and the new delivery dialog. Color contrast is checked outside jsdom, because jsdom does not compute colors.
 
+Expected API validation failures return HTTP 400, and missing delivery or vehicle resources return HTTP 404. An unknown vehicle supplied for delivery creation or assignment remains a validation error (400). Unexpected service or storage failures return HTTP 500 with `Internal Server Error`; database details are not returned to clients. Failed delivery commands and telemetry reports still roll back their writes.
+
 ## Deployment
 
 - **Docker:** `docker compose up --build`, then open http://localhost:4000. The database lives in the `logiroute-data` volume.

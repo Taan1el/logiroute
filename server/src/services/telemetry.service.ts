@@ -1,3 +1,4 @@
+import { RequestError } from './request-error.js';
 import type { DatabaseSync } from 'node:sqlite';
 import { VehicleRepository } from '../repositories/vehicle.repository.js';
 import { GeofenceRepository } from '../repositories/geofence.repository.js';
@@ -20,13 +21,13 @@ export class TelemetryService {
   ingest(dto: IngestTelemetryDto): { vehicle: Vehicle; triggeredAlerts: AlertEvent[] } {
     const invalid = validateTelemetryInput(dto);
     if (invalid) {
-      throw new Error(invalid);
+      throw new RequestError(invalid);
     }
     this.db.exec('BEGIN IMMEDIATE');
     try {
       const previous = this.vehicleRepo.getVehicleById(dto.vehicle_id);
       if (!previous) {
-        throw new Error(`Vehicle not found: ${dto.vehicle_id}`);
+        throw new RequestError(`Vehicle not found: ${dto.vehicle_id}`, 404);
       }
 
       const outcome = evaluateTelemetry(previous, dto, this.geofenceRepo.listGeofences());

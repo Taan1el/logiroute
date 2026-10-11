@@ -1,3 +1,4 @@
+import { RequestError } from './request-error.js';
 import crypto from 'node:crypto';
 import type { DatabaseSync } from 'node:sqlite';
 import { DeliveryRepository } from '../repositories/delivery.repository.js';
@@ -24,7 +25,7 @@ export class DeliveryService {
 
   listDeliveries(status?: DeliveryStatus): Delivery[] {
     if (status !== undefined && !isDeliveryStatus(status)) {
-      throw new Error(`Unknown delivery status: ${String(status)}`);
+      throw new RequestError(`Unknown delivery status: ${String(status)}`);
     }
     return this.deliveryRepo.listDeliveries(status);
   }
@@ -37,7 +38,7 @@ export class DeliveryService {
     return this.inTransaction(() => {
       const invalid = validateDeliveryInput(dto);
       if (invalid) {
-        throw new Error(invalid);
+        throw new RequestError(invalid);
       }
       if (dto.vehicle_id !== undefined) {
         this.requireAssignableVehicle(dto.vehicle_id);
@@ -73,15 +74,15 @@ export class DeliveryService {
   updateDeliveryStatus(id: string, status: DeliveryStatus): Delivery {
     return this.inTransaction(() => {
       if (!isDeliveryStatus(status)) {
-        throw new Error(`Unknown delivery status: ${String(status)}`);
+        throw new RequestError(`Unknown delivery status: ${String(status)}`);
       }
       const delivery = this.deliveryRepo.getDeliveryById(id);
       if (!delivery) {
-        throw new Error(`Delivery not found: ${id}`);
+        throw new RequestError(`Delivery not found: ${id}`, 404);
       }
       const blocked = checkTransition(delivery, status);
       if (blocked) {
-        throw new Error(blocked);
+        throw new RequestError(blocked);
       }
 
       const finished = status === 'arrived_at_hub' || status === 'completed';
@@ -103,11 +104,11 @@ export class DeliveryService {
     return this.inTransaction(() => {
       const delivery = this.deliveryRepo.getDeliveryById(id);
       if (!delivery) {
-        throw new Error(`Delivery not found: ${id}`);
+        throw new RequestError(`Delivery not found: ${id}`, 404);
       }
       const notAssignable = checkAssignable(delivery);
       if (notAssignable) {
-        throw new Error(notAssignable);
+        throw new RequestError(notAssignable);
       }
       this.requireAssignableVehicle(vehicleId);
 
@@ -133,15 +134,15 @@ export class DeliveryService {
 
   private requireAssignableVehicle(vehicleId: unknown): void {
     if (typeof vehicleId !== 'string') {
-      throw new Error('vehicle_id must be a string');
+      throw new RequestError('vehicle_id must be a string');
     }
     const vehicle = this.vehicleRepo.getVehicleById(vehicleId);
     if (!vehicle) {
-      throw new Error(`Vehicle not found: ${vehicleId}`);
+      throw new RequestError(`Vehicle not found: ${vehicleId}`);
     }
     const blocked = checkAssignableVehicle(vehicle);
     if (blocked) {
-      throw new Error(blocked);
+      throw new RequestError(blocked);
     }
   }
 

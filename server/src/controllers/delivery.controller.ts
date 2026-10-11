@@ -1,3 +1,4 @@
+import { sendServiceError } from '../services/request-error.js';
 import { Request, Response } from 'express';
 import { DeliveryService } from '../services/delivery.service.js';
 import { DeliveryStatus } from '../../../shared/types.js';
@@ -10,8 +11,8 @@ export class DeliveryController {
       const status = req.query.status as DeliveryStatus | undefined;
       const deliveries = this.deliveryService.listDeliveries(status);
       res.json({ success: true, data: deliveries });
-    } catch (err: any) {
-      res.status(400).json({ success: false, error: err.message });
+    } catch (err: unknown) {
+      sendServiceError(res, err);
     }
   };
 
@@ -23,8 +24,8 @@ export class DeliveryController {
         return;
       }
       res.json({ success: true, data: delivery });
-    } catch (err: any) {
-      res.status(500).json({ success: false, error: err.message });
+    } catch (err: unknown) {
+      sendServiceError(res, err);
     }
   };
 
@@ -32,36 +33,36 @@ export class DeliveryController {
     try {
       const delivery = this.deliveryService.createDelivery(req.body);
       res.status(201).json({ success: true, data: delivery });
-    } catch (err: any) {
-      res.status(400).json({ success: false, error: err.message });
+    } catch (err: unknown) {
+      sendServiceError(res, err);
     }
   };
 
   updateStatus = (req: Request, res: Response): void => {
     try {
-      const { status } = req.body;
+      const { status } = req.body ?? {};
       if (!status) {
         res.status(400).json({ success: false, error: 'status is required' });
         return;
       }
       const updated = this.deliveryService.updateDeliveryStatus(req.params.id, status);
       res.json({ success: true, data: updated });
-    } catch (err: any) {
-      res.status(String(err.message).startsWith('Delivery not found') ? 404 : 400).json({ success: false, error: err.message });
+    } catch (err: unknown) {
+      sendServiceError(res, err);
     }
   };
 
   assignVehicle = (req: Request, res: Response): void => {
     try {
-      const { vehicle_id } = req.body;
+      const { vehicle_id } = req.body ?? {};
       if (!vehicle_id) {
         res.status(400).json({ success: false, error: 'vehicle_id is required' });
         return;
       }
       const updated = this.deliveryService.assignVehicle(req.params.id, vehicle_id);
       res.json({ success: true, data: updated });
-    } catch (err: any) {
-      res.status(String(err.message).startsWith('Delivery not found') ? 404 : 400).json({ success: false, error: err.message });
+    } catch (err: unknown) {
+      sendServiceError(res, err);
     }
   };
 }

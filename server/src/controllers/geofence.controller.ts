@@ -1,3 +1,4 @@
+import { sendServiceError } from '../services/request-error.js';
 import { Request, Response } from 'express';
 import { FleetService } from '../services/fleet.service.js';
 
@@ -7,8 +8,8 @@ export class GeofenceController {
   list = (_req: Request, res: Response): void => {
     try {
       res.json({ success: true, data: this.fleetService.listGeofences() });
-    } catch (err: any) {
-      res.status(500).json({ success: false, error: err.message });
+    } catch (err: unknown) {
+      sendServiceError(res, err);
     }
   };
 
@@ -25,8 +26,8 @@ export class GeofenceController {
         color: body.color,
       });
       res.status(201).json({ success: true, data: created });
-    } catch (err: any) {
-      res.status(400).json({ success: false, error: err.message });
+    } catch (err: unknown) {
+      sendServiceError(res, err);
     }
   };
 }

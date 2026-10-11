@@ -1,3 +1,4 @@
+import { sendServiceError } from '../services/request-error.js';
 import { Request, Response } from 'express';
 import { TelemetryService } from '../services/telemetry.service.js';
 import { FleetService } from '../services/fleet.service.js';
@@ -20,9 +21,8 @@ export class TelemetryController {
         heading_deg: body.heading_deg,
       });
       res.json({ success: true, data: result });
-    } catch (err: any) {
-      const status = String(err.message).startsWith('Vehicle not found') ? 404 : 400;
-      res.status(status).json({ success: false, error: err.message });
+    } catch (err: unknown) {
+      sendServiceError(res, err);
     }
   };
 
@@ -31,16 +31,16 @@ export class TelemetryController {
       const requested = Number(req.query.limit);
       const limit = Number.isInteger(requested) && requested > 0 ? Math.min(requested, 500) : 50;
       res.json({ success: true, data: this.fleetService.listAlerts(limit) });
-    } catch (err: any) {
-      res.status(500).json({ success: false, error: err.message });
+    } catch (err: unknown) {
+      sendServiceError(res, err);
     }
   };
 
   getMetrics = (_req: Request, res: Response): void => {
     try {
       res.json({ success: true, data: this.fleetService.getMetrics() });
-    } catch (err: any) {
-      res.status(500).json({ success: false, error: err.message });
+    } catch (err: unknown) {
+      sendServiceError(res, err);
     }
   };
 }

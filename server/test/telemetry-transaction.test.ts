@@ -36,7 +36,8 @@ describe('telemetry transaction recovery', () => {
       BEGIN SELECT RAISE(ABORT, 'Telemetry write failed'); END;`);
     const send = () => stage === 'ETA' ? ingest(59.42, 24.80) : ingest();
     const failed = await send();
-    expect(failed.status).toBeGreaterThanOrEqual(400);
+    expect(failed.status).toBe(500);
+    expect(failed.body).toEqual({ success: false, error: 'Internal Server Error' });
     expect(failed.body.success).toBe(false);
     expect(snapshot()).toEqual(before);
 
