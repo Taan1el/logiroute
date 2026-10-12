@@ -9,6 +9,15 @@ export class TelemetryController {
     private fleetService: FleetService
   ) {}
 
+  listHistory = (req: Request, res: Response): void => {
+    try {
+      const data = this.telemetryService.listHistory(req.params.id, req.query.limit, req.query.before);
+      res.json({ success: true, data });
+    } catch (err: unknown) {
+      sendServiceError(res, err);
+    }
+  };
+
   ingest = (req: Request, res: Response): void => {
     try {
       const body = req.body ?? {};

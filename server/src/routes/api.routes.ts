@@ -42,6 +42,7 @@ export function createApiRouter(db: DatabaseSync): Router {
   // Vehicles
   router.get('/vehicles', vehicleController.list);
   router.get('/vehicles/:id', vehicleController.getById);
+  router.get('/vehicles/:id/pings', telemetryController.listHistory);
   router.patch('/vehicles/:id/status', vehicleController.updateStatus);
 
   // Geofences

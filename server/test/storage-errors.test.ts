@@ -18,6 +18,7 @@ describe('API storage error classification', () => {
     ['get', '/api/metrics', undefined],
     ['get', '/api/vehicles', undefined],
     ['get', '/api/vehicles/example', undefined],
+    ['get', '/api/vehicles/example/pings', undefined],
     ['patch', '/api/vehicles/example/status', { status: 'idle' }],
     ['get', '/api/geofences', undefined],
     ['post', '/api/geofences', { name: 'Zone', center_lat: 59.43, center_lng: 24.76, radius_meters: 100 }],

@@ -57,6 +57,7 @@ export function initializeSchema(db: DatabaseSync): void {
     );
 
     CREATE INDEX IF NOT EXISTS idx_telemetry_vehicle_time ON telemetry_pings(vehicle_id, created_at DESC);
+    CREATE INDEX IF NOT EXISTS idx_telemetry_vehicle_cursor ON telemetry_pings(vehicle_id, created_at DESC, id DESC);
 
     CREATE TABLE IF NOT EXISTS alert_events (
       id TEXT PRIMARY KEY,

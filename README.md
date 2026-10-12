@@ -123,6 +123,7 @@ All responses are `{ success, data }` or `{ success: false, error }`.
 | `GET` | `/api/health` | Health check with a timestamp. |
 | `GET` | `/api/vehicles` | List vehicles with their last reported state. |
 | `GET` | `/api/vehicles/:id` | One vehicle. |
+| `GET` | `/api/vehicles/:id/pings` | Stored position reports, newest first; cursor pagination with `?limit=` and `&before=`. |
 | `PATCH` | `/api/vehicles/:id/status` | Set `idle`, `en_route` or `maintenance`. A vehicle with active deliveries must stay `en_route`. |
 | `GET` | `/api/geofences` | List circular zones. |
 | `POST` | `/api/geofences` | Create a zone (`name`, `center_lat`, `center_lng`, `radius_meters`). |
@@ -136,6 +137,14 @@ All responses are `{ success, data }` or `{ success: false, error }`.
 | `GET` | `/api/metrics` | Counts for vehicles, en route, active deliveries, completed and alerts in 24 hours, average battery. |
 
 `POST /api/deliveries` needs a non-empty `destination_address` and finite numeric `dropoff_lat` (-90..90) and `dropoff_lng` (-180..180); zero is valid, numeric strings and `null` are rejected with 400. `pickup_lat` and `pickup_lng` default to 59.4335 and 24.745 when omitted. Addresses are trimmed.
+
+### Position history
+
+`GET /api/vehicles/:id/pings` returns `{ success: true, data: { items, next_cursor } }`. Each item contains `id`, `vehicle_id`, `lat`, `lng`, `speed_kmh`, `battery_percent`, `heading_deg` and the server receipt time `created_at`. The default page size is 50; `limit` must be an integer from 1 to 200.
+
+Pass `next_cursor` as `before` to read the next page. A null cursor means the page reached the end. Reports sort by `created_at` descending, then `id` descending to resolve equal timestamps. Newer reports do not shift subsequent pages; refresh without a cursor to see them. This is not a frozen snapshot across requests. Invalid queries and unknown or other-vehicle cursors return 400; a missing vehicle returns 404. An existing vehicle without reports returns an empty page. Stored reports from earlier versions remain readable.
+
+The endpoint is available in server mode; the browser demo and console do not yet expose history.
 
 ## Testing
 
@@ -160,7 +169,7 @@ Expected API validation failures return HTTP 400, and missing delivery or vehicl
 - The sample map is schematic: the bay, lake and streets are rough shapes, and coordinates outside 59.400..59.455 N and 24.690..24.830 E are clamped to the edge of the picture. The workspace map has no decoration and fits whatever stops are loaded; it uses an equirectangular projection, so it suits a city or a region and not stops that span continents or the 180th meridian.
 - Planning in your workspace is nearest neighbour plus 2-opt. Routes over 800 stops skip the 2-opt pass. There are no vehicle capacities and no time-window solver.
 - The console polls the API every 3.5 seconds. There is no push channel, so it is not a live tracker; positions are whatever the last ping said.
-- Position pings are stored but not read back. There is no history view.
+- Position pings can be read through the paginated API. There is no history view in the console yet.
 - There is no authentication, and vehicles and zones cannot be created from the console.
 - SQLite calls are synchronous. Delivery commands and telemetry reports each use a transaction; separate requests are independent. Reports have no idempotency key, so resending a successfully committed report stores another ping.
 - Zones are circles only.
@@ -171,7 +180,7 @@ The decisions behind these choices are in [docs/adr](docs/adr).
 
 - Road-aware distances and a solver that plans around time windows.
 - Vehicle and zone management in the console.
-- A ping history per vehicle.
+- A console view for per-vehicle ping history.
 
 ## License
 

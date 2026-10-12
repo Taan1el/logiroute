@@ -81,6 +81,22 @@ export interface IngestTelemetryDto {
   heading_deg?: number;
 }
 
+export interface TelemetryPing {
+  id: string;
+  vehicle_id: string;
+  lat: number;
+  lng: number;
+  speed_kmh: number;
+  battery_percent: number;
+  heading_deg: number;
+  created_at: string;
+}
+
+export interface TelemetryHistoryPage {
+  items: TelemetryPing[];
+  next_cursor: string | null;
+}
+
 export interface CreateDeliveryDto {
   destination_address: string;
   dropoff_lat: number;

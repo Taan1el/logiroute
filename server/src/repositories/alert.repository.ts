@@ -1,6 +1,6 @@
 import { DatabaseSync } from 'node:sqlite';
 import crypto from 'node:crypto';
-import { AlertEvent, AlertType, AlertSeverity } from '../../../shared/types.js';
+import { AlertEvent, AlertType, AlertSeverity, TelemetryPing, TelemetryHistoryPage } from '../../../shared/types.js';
 
 export class AlertRepository {
   constructor(private db: DatabaseSync) {}
@@ -77,6 +77,23 @@ export class AlertRepository {
       VALUES (?, ?, ?, ?, ?, ?, ?, ?);
     `);
     stmt.run(id, data.vehicle_id, data.lat, data.lng, data.speed_kmh, data.battery_percent, data.heading_deg, nowIso);
+  }
+
+  getPingCursor(vehicleId: string, id: string): Pick<TelemetryPing, 'id' | 'created_at'> | undefined {
+    return this.db.prepare('SELECT id, created_at FROM telemetry_pings WHERE vehicle_id = ? AND id = ?')
+      .get(vehicleId, id) as Pick<TelemetryPing, 'id' | 'created_at'> | undefined;
+  }
+
+  listTelemetryPings(vehicleId: string, limit: number, before?: Pick<TelemetryPing, 'id' | 'created_at'>): TelemetryHistoryPage {
+    const cursorClause = before ? 'AND (created_at, id) < (?, ?)' : '';
+    const params = before ? [vehicleId, before.created_at, before.id, limit + 1] : [vehicleId, limit + 1];
+    const rows = this.db.prepare(`
+      SELECT id, vehicle_id, lat, lng, speed_kmh, battery_percent, heading_deg, created_at
+      FROM telemetry_pings WHERE vehicle_id = ? ${cursorClause}
+      ORDER BY created_at DESC, id DESC LIMIT ?
+    `).all(...params) as unknown as TelemetryPing[];
+    const items = rows.slice(0, limit);
+    return { items, next_cursor: rows.length > limit ? items[items.length - 1].id : null };
   }
 
   listSince(sinceIso: string): AlertEvent[] {

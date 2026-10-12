@@ -6,7 +6,7 @@ import { AlertRepository } from '../repositories/alert.repository.js';
 import { DeliveryRepository } from '../repositories/delivery.repository.js';
 import { GeoService } from './geo.service.js';
 import { evaluateTelemetry, progressDeliveries, validateTelemetryInput } from '../../../shared/rules.js';
-import { AlertEvent, IngestTelemetryDto, Vehicle } from '../../../shared/types.js';
+import { AlertEvent, IngestTelemetryDto, Vehicle, TelemetryHistoryPage } from '../../../shared/types.js';
 
 export class TelemetryService {
   constructor(
@@ -17,6 +17,25 @@ export class TelemetryService {
     private geoService: GeoService,
     private db: DatabaseSync
   ) {}
+
+  listHistory(vehicleId: string, requestedLimit: unknown, before: unknown): TelemetryHistoryPage {
+    if (requestedLimit !== undefined && (
+      typeof requestedLimit !== 'string' || !/^[1-9]\d{0,2}$/.test(requestedLimit) || Number(requestedLimit) > 200
+    )) {
+      throw new RequestError('limit must be an integer between 1 and 200');
+    }
+    if (before !== undefined && (typeof before !== 'string' || before.length === 0 || before.length > 128)) {
+      throw new RequestError('before must be a ping ID');
+    }
+    if (!this.vehicleRepo.getVehicleById(vehicleId)) {
+      throw new RequestError(`Vehicle not found: ${vehicleId}`, 404);
+    }
+    const cursor = typeof before === 'string' ? this.alertRepo.getPingCursor(vehicleId, before) : undefined;
+    if (before !== undefined && !cursor) {
+      throw new RequestError('Invalid ping cursor for this vehicle');
+    }
+    return this.alertRepo.listTelemetryPings(vehicleId, requestedLimit === undefined ? 50 : Number(requestedLimit), cursor);
+  }
 
   ingest(dto: IngestTelemetryDto): { vehicle: Vehicle; triggeredAlerts: AlertEvent[] } {
     const invalid = validateTelemetryInput(dto);
