@@ -3,16 +3,24 @@ import type { Geofence, GeoPoint } from './types.js';
 const EARTH_RADIUS_KM = 6371;
 const toRad = (deg: number): number => (deg * Math.PI) / 180;
 
-/** Great-circle distance in kilometres (Haversine), rounded to 10 m. */
-export function haversineDistanceKm(p1: GeoPoint, p2: GeoPoint): number {
+/** Great-circle distance in kilometres (Haversine), not rounded. Used where small differences decide a comparison. */
+export function haversineKm(p1: GeoPoint, p2: GeoPoint): number {
   const deltaLat = toRad(p2.lat - p1.lat);
   const deltaLng = toRad(p2.lng - p1.lng);
   const a =
     Math.sin(deltaLat / 2) ** 2 +
     Math.cos(toRad(p1.lat)) * Math.cos(toRad(p2.lat)) * Math.sin(deltaLng / 2) ** 2;
   const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
-  return Math.round(EARTH_RADIUS_KM * c * 100) / 100;
+  return EARTH_RADIUS_KM * c;
 }
+
+/** Great-circle distance in kilometres (Haversine), rounded to 10 m. */
+export function haversineDistanceKm(p1: GeoPoint, p2: GeoPoint): number {
+  return Math.round(haversineKm(p1, p2) * 100) / 100;
+}
+
+/** Kilometres covered by one degree of latitude on the sphere the distance formula uses. */
+export const KM_PER_DEGREE = (EARTH_RADIUS_KM * Math.PI) / 180;
 
 export function distanceMeters(p1: GeoPoint, p2: GeoPoint): number {
   return Math.round(haversineDistanceKm(p1, p2) * 1000);

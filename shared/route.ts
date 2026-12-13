@@ -30,11 +30,13 @@ const round2 = (value: number): number => Math.round(value * 100) / 100;
 /**
  * Orders stops with a nearest-neighbour heuristic: from the current position
  * always drive to the closest remaining stop. It is fast and predictable but
- * not optimal; ties go to the stop that was listed first.
+ * not optimal; ties go to the stop that was listed first. ETAs use `speedKmh`,
+ * 30 km/h unless the caller passes another average speed.
  */
 export function planRoute(
   start: GeoPoint,
   deliveries: Pick<Delivery, 'id' | 'tracking_code' | 'destination_address' | 'dropoff_lat' | 'dropoff_lng'>[],
+  speedKmh: number = PLANNING_SPEED_KMH,
 ): PlannedStop[] {
   const remaining = [...deliveries];
   const planned: PlannedStop[] = [];
@@ -62,7 +64,7 @@ export function planRoute(
       sequence: planned.length + 1,
       leg_km: round2(bestKm),
       cumulative_km: round2(cumulative),
-      eta_minutes: Math.round((cumulative / PLANNING_SPEED_KMH) * 60),
+      eta_minutes: Math.round((cumulative / speedKmh) * 60),
     });
     position = { lat: next.dropoff_lat, lng: next.dropoff_lng };
   }
@@ -70,14 +72,14 @@ export function planRoute(
 }
 
 /** One route per vehicle that has dispatched or in-transit deliveries. */
-export function buildFleetRoutes(vehicles: Vehicle[], deliveries: Delivery[]): FleetRoute[] {
+export function buildFleetRoutes(vehicles: Vehicle[], deliveries: Delivery[], speedKmh: number = PLANNING_SPEED_KMH): FleetRoute[] {
   const routes: FleetRoute[] = [];
   for (const vehicle of vehicles) {
     const active = deliveries.filter(
       (d) => d.vehicle_id === vehicle.id && (d.status === 'dispatched' || d.status === 'in_transit'),
     );
     if (active.length === 0) continue;
-    const stops = planRoute({ lat: vehicle.current_lat, lng: vehicle.current_lng }, active);
+    const stops = planRoute({ lat: vehicle.current_lat, lng: vehicle.current_lng }, active, speedKmh);
     routes.push({
       vehicle_id: vehicle.id,
       plate_number: vehicle.plate_number,
