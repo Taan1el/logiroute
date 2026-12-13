@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Plus, Pause, Play } from 'lucide-react';
-import { api } from './services';
+import { api, isDemoMode } from './services';
 import type {
   AlertEvent,
   CreateDeliveryDto,
@@ -23,6 +23,11 @@ import { AlertsList } from './components/AlertsList';
 import { PingForm } from './components/PingForm';
 import { NewDeliveryDialog } from './components/NewDeliveryDialog';
 import { StatusBar } from './components/StatusBar';
+import { PlannerView } from './components/PlannerView';
+import { WorkspaceBar } from './components/WorkspaceBar';
+import { UpdateNotice } from './local/UpdateNotice';
+import { initializeWorkspace } from './local/stopWorkspace';
+import { useWorkspaceState } from './local/useWorkspaceState';
 
 export const POLL_INTERVAL_MS = 3500;
 const TOAST_MS = 4000;
@@ -40,7 +45,8 @@ type MapView = 'map' | 'table';
 
 const errorText = (err: unknown): string => (err instanceof Error ? err.message : 'Something went wrong');
 
-export const App: React.FC = () => {
+/** The sample dispatch console: fleet, pings and alerts from the demo backend, or from the API outside the Pages build. */
+const Dispatch: React.FC = () => {
   const [vehicles, setVehicles] = useState<Vehicle[]>([]);
   const [geofences, setGeofences] = useState<Geofence[]>([]);
   const [deliveries, setDeliveries] = useState<Delivery[]>([]);
@@ -278,6 +284,27 @@ export const App: React.FC = () => {
       <StatusBar metrics={metrics} polling={polling} intervalSeconds={POLL_INTERVAL_MS / 1000} loadError={loadError} lastUpdated={lastUpdated} />
       <output className="toast">{toast}</output>
       {dialogOpen && <NewDeliveryDialog vehicles={vehicles} onClose={() => setDialogOpen(false)} onSubmit={createDelivery} />}
+    </div>
+  );
+};
+
+/**
+ * In the Pages build the page has two data sources: the sample fleet, and a
+ * workspace of the person's own stops that is planned and saved in the
+ * browser. Elsewhere the console talks to the API as before.
+ */
+export const App: React.FC = () => {
+  const local = useWorkspaceState();
+  useEffect(() => {
+    if (isDemoMode) void initializeWorkspace();
+  }, []);
+
+  if (!isDemoMode) return <Dispatch />;
+  return (
+    <div className="shell">
+      <UpdateNotice />
+      <WorkspaceBar />
+      {!local.ready ? <p className="empty loading" role="status">Opening your saved workspace</p> : local.mode === 'workspace' ? <PlannerView /> : <Dispatch />}
     </div>
   );
 };
