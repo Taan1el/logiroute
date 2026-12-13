@@ -119,8 +119,8 @@ describe('stop CSV import', () => {
     expect(semicolon.ok).toBe(true);
     expect(semicolon.stops[0]).toMatchObject({ lat: 59.4385, lng: 24.757, serviceMinutes: 7.5 });
     expect(semicolon.stops[1]).toMatchObject({ lat: -1.5, lng: -70.25 });
-    const tab = parseStopsCsv('name\tlat\tlng\nA\t59.1\t24.1', 't.csv');
-    expect(tab.stops).toHaveLength(1);
+    const tab = parseStopsCsv('name\tlat\tlng\nA\t59.1\t24.1\nB\t59.2\t24.2', 't.csv');
+    expect(tab.stops).toHaveLength(2);
     const comma = parseStopsCsv('name,lat,lng\nA,59.1,24.1\nB,"59,2",24.2\nC,59.3,24.3', 'c.csv');
     expect(comma.issues[0].text).toBe('c.csv, line 3, lat: expected a number such as 59.4385 (use a dot, not a comma, for decimals), got "59,2".');
   });

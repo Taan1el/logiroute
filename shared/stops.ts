@@ -328,6 +328,9 @@ export function parseStopsCsv(input: string, source = 'the pasted text'): Parsed
     const first = issues[0];
     return fail(`${source}: ${skipped.size} of ${rows.length} rows are not valid, so nothing was imported. A file is accepted when fewer than half of its rows have a problem. First problem: ${first.text}`);
   }
+  if (stops.length < 2) {
+    return fail(`${source} has ${stops.length} valid stop${stops.length === 1 ? '' : 's'}. Expected the depot as the first row and at least one more stop to plan.`);
+  }
   result.ok = true;
   result.stops = stops;
   result.vehicles = [...vehicleKeys.values()];

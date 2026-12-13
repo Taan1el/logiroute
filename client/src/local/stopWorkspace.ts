@@ -71,6 +71,8 @@ async function readAll(): Promise<void> {
 /** Another tab saved the workspace: take its version. Edits made here are already saved, so none are lost. */
 async function followOtherTab(): Promise<void> {
   try {
+    // Wait for this tab's own saves, so their screen state is not replaced by an older stored one.
+    await queue;
     const before = revision;
     await readAll();
     if (revision !== before) publish({ notice: 'Another tab changed this workspace. This tab now shows the latest saved version.' });

@@ -76,7 +76,9 @@ export const ImportStopsDialog: React.FC<ImportStopsDialogProps> = ({ current, o
   };
 
   const issues = parsed?.ok ? parsed.issues : [];
-  const stopCount = parsed?.stops.length ?? 0;
+  // The first row is the depot, so the stops to deliver are one fewer.
+  const stopCount = Math.max(0, (parsed?.stops.length ?? 0) - 1);
+  const savedStops = Math.max(0, (current?.stops.length ?? 0) - 1);
 
   return (
     <div className="dialog-backdrop" onKeyDown={onKeyDown}>
@@ -102,7 +104,8 @@ export const ImportStopsDialog: React.FC<ImportStopsDialogProps> = ({ current, o
               <>
                 <p>
                   {`${parsed.source === 'the pasted text' ? 'The pasted text' : parsed.source} has ${pluralize(stopCount, 'valid stop')}`}
-                  {parsed.vehicles.length > 0 ? ` on ${pluralize(parsed.vehicles.length, 'vehicle')}` : ''}. The depot is {parsed.stops[0].name}.
+                  {parsed.vehicles.length > 0 ? ` for ${pluralize(parsed.vehicles.length, 'vehicle')}` : ''}
+                  {` and a depot, ${parsed.stops[0].name}.`}
                 </p>
                 {parsed.ignoredColumns.length > 0 && <p className="fine">{`Ignored columns: ${parsed.ignoredColumns.join(', ')}.`}</p>}
                 {issues.length > 0 && (
@@ -118,7 +121,7 @@ export const ImportStopsDialog: React.FC<ImportStopsDialogProps> = ({ current, o
                 )}
                 <p>
                   {replacing
-                    ? `Importing replaces your ${pluralize(current.stops.length, 'stop')} and ${pluralize(current.vehicles.length, 'vehicle')} saved in this browser. Your speed, service time and start time are kept.`
+                    ? `Importing replaces your ${pluralize(savedStops, 'stop')} and ${pluralize(current.vehicles.length, 'vehicle')} saved in this browser. Your speed, service time and start time are kept.`
                     : 'Importing creates your workspace from these stops.'}
                 </p>
               </>

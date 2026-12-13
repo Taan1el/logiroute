@@ -6,6 +6,8 @@ const STORE_NAME = 'settings';
 const WORKSPACE_KEY = 'workspace';
 const MODE_KEY = 'mode';
 const CHANNEL_NAME = 'logiroute-workspace';
+// A channel delivers to every channel object of the same name, including other ones in this page, so each message carries the sender.
+const TAB_ID = typeof crypto !== 'undefined' && 'randomUUID' in crypto ? crypto.randomUUID() : String(Math.random());
 
 /** The saved workspace exists but cannot be used, as opposed to browser storage failing to open. */
 export class SavedWorkspaceError extends Error {}
@@ -170,7 +172,7 @@ function notifyOtherTabs(revision: number): void {
   if (typeof BroadcastChannel === 'undefined') return;
   try {
     const channel = new BroadcastChannel(CHANNEL_NAME);
-    channel.postMessage({ revision });
+    channel.postMessage({ revision, sender: TAB_ID });
     channel.close();
   } catch {
     // Other tabs then see the change the next time they read the workspace.
@@ -181,7 +183,9 @@ function notifyOtherTabs(revision: number): void {
 export function subscribeToOtherTabs(listener: () => void): () => void {
   if (typeof BroadcastChannel === 'undefined') return () => undefined;
   const channel = new BroadcastChannel(CHANNEL_NAME);
-  channel.onmessage = () => listener();
+  channel.onmessage = (event: MessageEvent<{ sender?: string } | null>) => {
+    if (event.data?.sender !== TAB_ID) listener();
+  };
   return () => channel.close();
 }
 

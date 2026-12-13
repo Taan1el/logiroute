@@ -82,14 +82,14 @@ export const PlannerView: React.FC = () => {
     setSelectedId(null);
     setImportOpen(false);
     const skipped = parsed.skippedRows > 0 ? ` Skipped ${pluralize(parsed.skippedRows, 'row')}.` : '';
-    showToast(`Imported ${pluralize(parsed.stops.length, 'stop')} into ${pluralize(next.vehicles.length, 'vehicle')}.${skipped}`);
+    showToast(`Imported ${pluralize(parsed.stops.length - 1, 'stop')} into ${pluralize(next.vehicles.length, 'vehicle')}.${skipped}`);
   };
 
   const useExample = () => {
     setActionError('');
     const parsed = parseStopsCsv(EXAMPLE_STOPS_CSV, 'the example stops');
     replaceWorkspace(workspaceFromImport(parsed, DEFAULT_PLAN_SETTINGS, true))
-      .then(() => showToast(`Loaded ${pluralize(parsed.stops.length, 'example stop')}.`))
+      .then(() => showToast(`Loaded ${pluralize(parsed.stops.length - 1, 'example stop')}.`))
       .catch((error: unknown) => setActionError(error instanceof Error ? error.message : 'The example stops could not be saved.'));
   };
 
@@ -349,9 +349,12 @@ export const PlannerView: React.FC = () => {
                 ))}
               </ul>
               <form className="add-vehicle" onSubmit={addNewVehicle}>
-                <label className="field">
-                  <span>New vehicle name</span>
+                <div className="field">
+                  <label htmlFor="new-vehicle">
+                    <span>New vehicle name</span>
+                  </label>
                   <input
+                    id="new-vehicle"
                     type="text"
                     value={newVehicle}
                     maxLength={60}
@@ -367,7 +370,7 @@ export const PlannerView: React.FC = () => {
                       {newVehicleError}
                     </span>
                   )}
-                </label>
+                </div>
                 <button type="submit" className="btn btn-secondary">
                   <Plus size={16} strokeWidth={1.75} aria-hidden="true" />
                   Add vehicle
@@ -489,7 +492,7 @@ export const PlannerView: React.FC = () => {
         >
           <p>
             {data && data.stops.length > 0
-              ? `This deletes the ${pluralize(data.stops.length, 'stop')} and ${pluralize(data.vehicles.length, 'vehicle')} saved in this browser. It cannot be undone. Export the plan as CSV first if you want a copy.`
+              ? `This deletes the ${pluralize(plan?.stopCount ?? 0, 'stop')} and ${pluralize(data.vehicles.length, 'vehicle')} saved in this browser. It cannot be undone. Export the plan as CSV first if you want a copy.`
               : 'This deletes the saved workspace in this browser, including data that cannot be read. It cannot be undone.'}
           </p>
         </ConfirmDialog>

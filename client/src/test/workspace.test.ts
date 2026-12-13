@@ -90,10 +90,17 @@ describe('browser workspace storage', () => {
     const storage = await import('../local/workspace.js');
     const heard = vi.fn();
     const stop = storage.subscribeToOtherTabs(heard);
-    await storage.saveWorkspace({ rows: [1] });
+    // Its own saves are not reported back to the tab that made them.
+    await storage.saveWorkspace({ rows: [0] });
+    await new Promise((resolve) => setTimeout(resolve, 30));
+    expect(heard).not.toHaveBeenCalled();
+    // A second copy of the module stands in for another tab.
+    vi.resetModules();
+    const otherTab = await import('../local/workspace.js');
+    await otherTab.saveWorkspace({ rows: [1] });
     await vi.waitFor(() => expect(heard).toHaveBeenCalledTimes(1));
     stop();
-    await storage.saveWorkspace({ rows: [2] });
+    await otherTab.saveWorkspace({ rows: [2] });
     await new Promise((resolve) => setTimeout(resolve, 30));
     expect(heard).toHaveBeenCalledTimes(1);
   });
