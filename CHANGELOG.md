@@ -2,6 +2,27 @@
 
 All notable changes to this project are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses [Semantic Versioning](https://semver.org/).
 
+## [1.1.0] - 2026-12-13
+
+### Added
+
+- A stop planner for your own deliveries on the Pages build. Switch Data source to "Your workspace", then import stops from a CSV file or pasted text with the columns name, lat and lng and, optionally, vehicle, window_start, window_end, service_minutes, address and notes. The header row is required; a byte order mark, CRLF line ends, quoted values and semicolon files with decimal commas are read. Latitude and longitude are checked, a minority of bad rows is skipped and listed with its line in the file, and a file where half or more of the rows are bad is refused.
+- A map that fits whatever stops are loaded, with a scale bar. It is plain SVG with no map tiles, no geocoding and no requests to other hosts. The Tallinn bay and streets stay on the sample data only.
+- Route planning per vehicle: nearest neighbour first, then a 2-opt pass, with haversine distances. The depot is the first stop or one you choose. Average speed, time at each stop, departure time and whether vehicles return to the depot can be edited.
+- Totals per vehicle (distance, driving time and the time the vehicle is back or done), and time windows shown as warnings: an arrival after a window closes is marked late with the minutes, and an early arrival shows the wait. The plan is not changed to fit windows.
+- Manual changes to a route: move a stop up or down with buttons, drag it, or move it to another vehicle or to none. Add, rename and remove vehicles.
+- Exports: the plan as CSV (the same file can be imported again), GPX with one route per vehicle, and a Google Maps directions link per vehicle, split into parts of at most 10 waypoints. The links are plain text until you open one.
+- The workspace is saved in this browser (IndexedDB) with a revision check, so a change made in another tab is picked up instead of overwritten. Saved data that cannot be read is explained and can be cleared. Importing over a saved workspace says how many stops and vehicles it replaces.
+- Live telemetry, pings, alerts and fleet counts are hidden in your workspace, since they need a server. They stay in the sample data.
+- Offline use. After one visit the Pages build loads without a network. When a new version is published the page shows "A new version is ready." with a Reload button and never reloads by itself.
+- A Content-Security-Policy for the Pages build that allows no other hosts, a line on the page saying your stops stay in this browser and that the tool plans routes from your stop list and does not track vehicles, and a quiet reminder to export a CSV after you change the plan.
+- Tests for the CSV reader, the map fitting, 2-opt (never longer than its input, with a pinned result), haversine distance, time-window warnings, GPX validity, link splitting, the workspace store and the screens, with accessibility checks for each new screen.
+
+### Fixed
+
+- The route map no longer clamps stops to central Tallinn when you plan your own stops; it fits the stops that are loaded.
+- The planning speed is no longer fixed at 30 km/h in your workspace. `planRoute` and `buildFleetRoutes` take an optional average speed and default to 30 km/h.
+
 ## [Unreleased]
 
 ### Added

@@ -8,7 +8,7 @@ LogiRoute is a dispatch console for a small delivery fleet in Tallinn. A dispatc
 
 **Live demo:** https://taan1el.github.io/logiroute/
 
-The demo runs entirely in your browser with sample data. Nothing is sent or stored; reloading the page or choosing "Reset sample data" restores the start state.
+The demo runs entirely in your browser. In "Sample data" nothing is stored; reloading the page or choosing "Reset sample data" restores the start state. In "Your workspace" it is also a stop planner for your own deliveries: see [Use it with your own data](#use-it-with-your-own-data).
 
 ## Screenshots
 
@@ -29,6 +29,29 @@ The map takes about 60 percent of the screen and the full height between the hea
 - **Ping tools**: a form for one position report, a button that moves every en-route vehicle 20 percent of the way to its first stop, and shortcuts for an overspeed and a low-battery ping.
 - **Status bar** with vehicles, en route, active deliveries, completed and alerts in the last 24 hours, and average battery.
 - **Demo build for GitHub Pages** that needs no server.
+- **Stop planner** (Pages build): import your own stops, plan an order per vehicle with nearest neighbour and 2-opt, check time windows, reorder by hand and export CSV, GPX and Google Maps links. See [Use it with your own data](#use-it-with-your-own-data).
+
+## Use it with your own data
+
+The live page doubles as a stop planner. It plans routes from your stop list; it does not track vehicles. There is no server, no account and no API key: everything runs and stays in your browser, and the page works offline after the first visit.
+
+Switch **Data source** from "Sample data" to "Your workspace", then import a CSV file or paste CSV text.
+
+- **What to import.** One stop per line with a header row. Required columns: `name`, `lat`, `lng`. Optional: `vehicle`, `window_start` and `window_end` (HH:MM), `service_minutes`, `address`, `notes`. Columns can be in any order and other columns are ignored. The first stop is the depot; you can pick another one afterwards.
+
+  ```csv
+  name,lat,lng,vehicle,window_start,window_end,service_minutes
+  Central depot,59.4338,24.7453,,,,
+  Telliskivi 60a,59.4398,24.7290,Van A,09:00,11:00,6
+  Rotermanni 8,59.4385,24.7570,Van A,,10:30,
+  Sadama 25,59.4445,24.7640,Van B,08:30,09:30,
+  ```
+
+  Latitude and longitude must be decimal numbers in range. A bad row is skipped and listed with its line number, for example `stops.csv, line 7, lat: expected a number from -90 to 90, got "95"`. A file where half or more of the rows are bad is refused, and so is a file with more than 5000 stops or larger than 2 MB. Rows without a vehicle stay unassigned until you put them on one. A file without any vehicle column puts every stop on one vehicle.
+- **What you get.** A map fitted to your stops with a scale bar, a stop order per vehicle (nearest neighbour, then 2-opt, with haversine distances), and per vehicle the distance, driving time and the time the vehicle is back at the depot. Average speed, time at each stop and departure time are editable. A stop that arrives after its window closes is marked late with the minutes; arriving early shows the wait. The plan does not move stops to fit windows. You can move a stop up or down with buttons, drag it, or move it to another vehicle.
+- **Exports.** `logiroute-plan.csv` lists the depot, then each vehicle's stops in order; it can be imported again. `logiroute-plan.gpx` has one route per vehicle. Each vehicle also gets a Google Maps directions link, split into parts of at most 10 waypoints. The link is text until you open it; nothing is sent to Google by the page.
+- **What stays on your machine.** The workspace is saved in this browser's IndexedDB, with a revision number so a second tab cannot silently overwrite it. Nothing is uploaded. The Pages build sets a Content-Security-Policy with no other hosts and the page makes no requests to them. Clear the browser's site data or use "Clear workspace" to remove it. The page reminds you quietly to export a CSV after you change the plan.
+- **What this is not.** It does not track vehicles, read positions or live traffic, and it does not use roads: distances are straight lines and times are estimates at the average speed. Live pings, alerts and fleet counts exist only in the sample data. 2-opt improves an order but does not find the best one, and the time windows are checked, not solved for.
 
 ## Getting started
 
@@ -80,7 +103,10 @@ shared/          pure rules: types, geometry, validation, statuses, alerts, ETAs
 server/src/      Express routes, controllers, services, repositories, SQLite schema and seed
 client/src/      React console; services/ picks the HTTP client or the demo backend
 client/src/demo/ in-memory backend and fixed sample data used by the Pages build
+client/src/local/ browser workspace store, offline worker registration and update notice
 ```
+
+The stop planner lives in `shared/`: `stops.ts` (CSV reader), `planner.ts` (nearest neighbour, 2-opt, schedule and time windows), `workspace.ts` (saved data and edits), `planExport.ts` (CSV, GPX, links) and `projection.ts` (map fitting).
 
 - **Ping handling.** `POST /api/telemetry/ingest` validates the report, evaluates the alert rules against the previous position, stores the ping and any alerts, updates the vehicle, then recomputes ETAs and arrival for its deliveries. Alerts come back in the response.
 - **Routes.** The client builds routes from vehicles and deliveries with `buildFleetRoutes`: each vehicle with dispatched or in-transit deliveries gets its stops ordered nearest first from its current position.
@@ -116,7 +142,7 @@ All responses are `{ success, data }` or `{ success: false, error }`.
 npm test
 ```
 
-104 server tests cover the routes, validation errors, status transitions, alert rules, metrics and the route heuristic (including a case where it is not optimal) using in-memory SQLite. 32 client tests cover the console with React Testing Library against a `fetch` stub, the demo backend, and the demo bar. Timers are faked, so the suites do not sleep. CI runs lint, tests, both builds and a Docker build on Node 22 and 24.
+104 server tests cover the routes, validation errors, status transitions, alert rules, metrics and the route heuristic (including a case where it is not optimal) using in-memory SQLite. 160 client tests cover the console with React Testing Library against a `fetch` stub, the demo backend and the demo bar, plus the stop planner: the CSV reader, map fitting, 2-opt (never longer than its input, with a pinned result), haversine distance, time-window warnings, GPX validity, link splitting, the browser workspace store, the offline worker and update notice, the built page's Content-Security-Policy, and the planner screens with accessibility checks. Timers are faked, so the suites do not sleep. CI runs lint, tests, both builds and a Docker build on Node 22 and 24.
 
 The client suite includes automated accessibility checks (axe, WCAG 2 A and AA rules) for the map view, the table view and the new delivery dialog. Color contrast is checked outside jsdom, because jsdom does not compute colors.
 
@@ -128,7 +154,8 @@ The client suite includes automated accessibility checks (axe, WCAG 2 A and AA r
 ## Design notes and limitations
 
 - Route order is a nearest-neighbour heuristic. It is quick and predictable and can produce a longer tour than the best one. Legs are straight lines, not streets, and ETAs assume 30 km/h with no traffic or service time.
-- The map is schematic: the bay, lake and streets are rough shapes, and coordinates outside 59.400..59.455 N and 24.690..24.830 E are clamped to the edge of the picture.
+- The sample map is schematic: the bay, lake and streets are rough shapes, and coordinates outside 59.400..59.455 N and 24.690..24.830 E are clamped to the edge of the picture. The workspace map has no decoration and fits whatever stops are loaded; it uses an equirectangular projection, so it suits a city or a region and not stops that span continents or the 180th meridian.
+- Planning in your workspace is nearest neighbour plus 2-opt. Routes over 800 stops skip the 2-opt pass. There are no vehicle capacities and no time-window solver.
 - The console polls the API every 3.5 seconds. There is no push channel, so it is not a live tracker; positions are whatever the last ping said.
 - Position pings are stored but not read back. There is no history view.
 - There is no authentication, and vehicles and zones cannot be created from the console.
@@ -139,7 +166,7 @@ The decisions behind these choices are in [docs/adr](docs/adr).
 
 ## Roadmap
 
-- Road-aware distances and a better stop-ordering step.
+- Road-aware distances and a solver that plans around time windows.
 - Vehicle and zone management in the console.
 - A ping history per vehicle.
 - Transactions around multi-step changes.
