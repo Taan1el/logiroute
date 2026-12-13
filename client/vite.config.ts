@@ -1,17 +1,33 @@
 /// <reference types="vitest" />
 import { defineConfig, loadEnv } from 'vite';
 import react from '@vitejs/plugin-react';
+import { localFirstBuild } from './localBuild.js';
 
 // `npm run build:pages` builds with --mode pages: assets are served from
 // /logiroute/ on GitHub Pages and the client swaps the HTTP API for the
-// in-browser demo store.
+// in-browser demo store. The Pages build is also a local-first app: a
+// Content-Security-Policy with no external hosts, a web app manifest and an
+// offline service worker.
 export default defineConfig(({ mode }) => {
   const isPagesBuild = mode === 'pages';
   const env = loadEnv(mode, process.cwd(), '');
 
   return {
-    plugins: [react()],
+    plugins: [
+      react(),
+      ...(isPagesBuild
+        ? [localFirstBuild({
+            base: '/logiroute/',
+            id: 'logiroute',
+            name: 'LogiRoute',
+            description: 'Plans stop order per vehicle from your own stop list, in this browser.',
+            themeColor: '#e8ede4',
+          })]
+        : []),
+    ],
     base: isPagesBuild ? '/logiroute/' : '/',
+    // Fonts stay files, never data: URIs, so the policy can forbid data: fonts.
+    build: { assetsInlineLimit: isPagesBuild ? 0 : undefined },
     define: {
       'import.meta.env.VITE_DEMO_MODE': JSON.stringify(isPagesBuild ? 'true' : 'false'),
     },
