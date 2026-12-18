@@ -220,6 +220,21 @@ describe('refresh loop', () => {
     expect(screen.queryByText('Ping received, 1 alert raised')).not.toBeInTheDocument();
   });
 
+  it('keeps the fleet on screen and says so when the server refuses a refresh as too many requests', async () => {
+    vi.useFakeTimers();
+    render(<App />);
+    await flush();
+    expect(screen.getByText('4 vehicles')).toBeInTheDocument();
+    fake.fetchMock.mockResolvedValue({
+      ok: false,
+      status: 429,
+      json: async () => ({ type: 'about:blank', title: 'Too Many Requests', status: 429, detail: 'Too many requests. Wait 12 seconds and try again.', success: false, error: 'Too many requests' }),
+    });
+    await act(async () => { await vi.advanceTimersByTimeAsync(3500); });
+    expect(screen.getByText('4 vehicles')).toBeInTheDocument();
+    expect(screen.getByText('Cannot reach the API')).toBeInTheDocument();
+  });
+
   it('says so when the API cannot be reached', async () => {
     fake.fetchMock.mockRejectedValue(new Error('offline'));
     render(<App />);

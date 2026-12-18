@@ -13,6 +13,44 @@ import {
 
 const API_BASE = '/api';
 
+interface Envelope<T> {
+  data?: T;
+  /** Older error field, still sent. */
+  error?: string;
+  /** RFC 9457 problem fields, sent as application/problem+json. */
+  detail?: string;
+  title?: string;
+}
+
+/** Reads a body as JSON whatever its content type is, application/problem+json included. A body that is not JSON gives an empty object. */
+async function readEnvelope<T>(res: Response): Promise<Envelope<T>> {
+  try {
+    const body: unknown = await res.json();
+    return body && typeof body === 'object' ? (body as Envelope<T>) : {};
+  } catch {
+    return {};
+  }
+}
+
+/** The sentence to show for a failed call: the server's own explanation when it sent one. */
+function failureMessage(envelope: Envelope<unknown>, fallback: string): string {
+  return envelope.error || envelope.detail || envelope.title || fallback;
+}
+
+/** A list read. A failed read throws, so the console keeps what it already shows and says the refresh failed. */
+async function readList<T>(res: Response, fallback: string): Promise<T[]> {
+  const json = await readEnvelope<T[]>(res);
+  if (!res.ok) throw new Error(failureMessage(json, fallback));
+  return json.data || [];
+}
+
+/** A write, or a read of one record. */
+async function readOne<T>(res: Response, fallback: string): Promise<T> {
+  const json = await readEnvelope<T>(res);
+  if (!res.ok || json.data === undefined) throw new Error(failureMessage(json, fallback));
+  return json.data;
+}
+
 /** The calls the console makes. The HTTP client and the in-browser demo store both implement it. */
 export interface Backend {
   getVehicles(): Promise<Vehicle[]>;
@@ -35,7 +73,8 @@ export const httpApi = {
     if (before) query.set('before', before);
     const res = await fetch(`${API_BASE}/vehicles/${encodeURIComponent(id)}/pings?${query}`);
     if (!res.ok) throw new Error('Could not load position history. Try again.');
-    const json = await res.json();
+    const json = await readEnvelope<TelemetryHistoryPage>(res);
+    if (!json.data) throw new Error('Could not load position history. Try again.');
     return json.data;
   },
 
@@ -45,9 +84,7 @@ export const httpApi = {
   },
 
   async getVehicles(): Promise<Vehicle[]> {
-    const res = await fetch(`${API_BASE}/vehicles`);
-    const json = await res.json();
-    return json.data || [];
+    return readList<Vehicle>(await fetch(`${API_BASE}/vehicles`), 'Could not load vehicles');
   },
 
   async updateVehicleStatus(id: string, status: VehicleStatus): Promise<Vehicle> {
@@ -56,15 +93,11 @@ export const httpApi = {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ status }),
     });
-    const json = await res.json();
-    if (!res.ok) throw new Error(json.error || 'Failed to update vehicle');
-    return json.data;
+    return readOne<Vehicle>(res, 'Failed to update vehicle');
   },
 
   async getGeofences(): Promise<Geofence[]> {
-    const res = await fetch(`${API_BASE}/geofences`);
-    const json = await res.json();
-    return json.data || [];
+    return readList<Geofence>(await fetch(`${API_BASE}/geofences`), 'Could not load zones');
   },
 
   async createGeofence(data: Partial<Geofence>): Promise<Geofence> {
@@ -73,16 +106,12 @@ export const httpApi = {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(data),
     });
-    const json = await res.json();
-    if (!res.ok) throw new Error(json.error || 'Failed to create geofence');
-    return json.data;
+    return readOne<Geofence>(res, 'Failed to create geofence');
   },
 
   async getDeliveries(status?: DeliveryStatus): Promise<Delivery[]> {
     const url = status ? `${API_BASE}/deliveries?status=${status}` : `${API_BASE}/deliveries`;
-    const res = await fetch(url);
-    const json = await res.json();
-    return json.data || [];
+    return readList<Delivery>(await fetch(url), 'Could not load deliveries');
   },
 
   async createDelivery(data: CreateDeliveryDto): Promise<Delivery> {
@@ -91,9 +120,7 @@ export const httpApi = {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(data),
     });
-    const json = await res.json();
-    if (!res.ok) throw new Error(json.error || 'Failed to create delivery');
-    return json.data;
+    return readOne<Delivery>(res, 'Failed to create delivery');
   },
 
   async updateDeliveryStatus(id: string, status: DeliveryStatus): Promise<Delivery> {
@@ -102,9 +129,7 @@ export const httpApi = {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ status }),
     });
-    const json = await res.json();
-    if (!res.ok) throw new Error(json.error || 'Failed to update delivery');
-    return json.data;
+    return readOne<Delivery>(res, 'Failed to update delivery');
   },
 
   async assignVehicle(deliveryId: string, vehicleId: string): Promise<Delivery> {
@@ -113,9 +138,7 @@ export const httpApi = {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ vehicle_id: vehicleId }),
     });
-    const json = await res.json();
-    if (!res.ok) throw new Error(json.error || 'Failed to assign vehicle');
-    return json.data;
+    return readOne<Delivery>(res, 'Failed to assign vehicle');
   },
 
   async ingestTelemetry(
@@ -126,20 +149,17 @@ export const httpApi = {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(data),
     });
-    const json = await res.json();
-    if (!res.ok) throw new Error(json.error || 'Failed to ingest telemetry');
-    return json.data;
+    return readOne<{ vehicle: Vehicle; triggeredAlerts: AlertEvent[] }>(res, 'Failed to ingest telemetry');
   },
 
   async getAlerts(limit = 50): Promise<AlertEvent[]> {
-    const res = await fetch(`${API_BASE}/alerts?limit=${limit}`);
-    const json = await res.json();
-    return json.data || [];
+    return readList<AlertEvent>(await fetch(`${API_BASE}/alerts?limit=${limit}`), 'Could not load alerts');
   },
 
   async getMetrics(): Promise<FleetMetrics> {
     const res = await fetch(`${API_BASE}/metrics`);
-    const json = await res.json();
+    const json = await readEnvelope<FleetMetrics>(res);
+    if (!res.ok) throw new Error(failureMessage(json, 'Could not load metrics'));
     return (
       json.data || {
         total_vehicles: 0,
