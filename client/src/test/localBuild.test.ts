@@ -88,6 +88,11 @@ describe('Pages local app build', () => {
     expect(config.plugins.some((plugin) => plugin.name === 'local-first-build')).toBe(false);
   });
 
+  it('keeps fonts as files in the normal build too, because the server sends the same policy', async () => {
+    const config = await resolveConfig({ root: clientRoot, mode: 'production' }, 'build');
+    expect(config.build.assetsInlineLimit).toBe(0);
+  });
+
   it('emits a standalone manifest and full-size PNG icons', async () => {
     const manifest = JSON.parse(await readFile(path.join(output, 'manifest.webmanifest'), 'utf8'));
     expect(manifest).toMatchObject({ start_url: '/logiroute/', scope: '/logiroute/', display: 'standalone', theme_color: '#e8ede4', background_color: '#e8ede4' });

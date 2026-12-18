@@ -26,8 +26,8 @@ export default defineConfig(({ mode }) => {
         : []),
     ],
     base: isPagesBuild ? '/logiroute/' : '/',
-    // Fonts stay files, never data: URIs, so the policy can forbid data: fonts.
-    build: { assetsInlineLimit: isPagesBuild ? 0 : undefined },
+    // Fonts stay files, never data: URIs, so the policy can forbid data: fonts. The server sends the same policy with the normal build.
+    build: { assetsInlineLimit: 0 },
     define: {
       'import.meta.env.VITE_DEMO_MODE': JSON.stringify(isPagesBuild ? 'true' : 'false'),
     },
