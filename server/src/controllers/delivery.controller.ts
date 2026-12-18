@@ -2,6 +2,7 @@ import { sendServiceError } from '../services/request-error.js';
 import { Request, Response } from 'express';
 import { DeliveryService } from '../services/delivery.service.js';
 import { DeliveryStatus } from '../../../shared/types.js';
+import { ifMatchHolds, sendResource } from '../http/etag.js';
 import { sendProblem } from '../http/problem.js';
 
 export class DeliveryController {
@@ -24,7 +25,7 @@ export class DeliveryController {
         sendProblem(res, 404, 'Delivery not found');
         return;
       }
-      res.json({ success: true, data: delivery });
+      sendResource(res, 200, delivery);
     } catch (err: unknown) {
       sendServiceError(res, err);
     }
@@ -33,7 +34,7 @@ export class DeliveryController {
   create = (req: Request, res: Response): void => {
     try {
       const delivery = this.deliveryService.createDelivery(req.body);
-      res.status(201).json({ success: true, data: delivery });
+      sendResource(res, 201, delivery);
     } catch (err: unknown) {
       sendServiceError(res, err);
     }
@@ -46,8 +47,9 @@ export class DeliveryController {
         sendProblem(res, 400, 'status is required');
         return;
       }
+      if (!ifMatchHolds(req, res, this.deliveryService.getDeliveryById(req.params.id))) return;
       const updated = this.deliveryService.updateDeliveryStatus(req.params.id, status);
-      res.json({ success: true, data: updated });
+      sendResource(res, 200, updated);
     } catch (err: unknown) {
       sendServiceError(res, err);
     }
@@ -60,8 +62,9 @@ export class DeliveryController {
         sendProblem(res, 400, 'vehicle_id is required');
         return;
       }
+      if (!ifMatchHolds(req, res, this.deliveryService.getDeliveryById(req.params.id))) return;
       const updated = this.deliveryService.assignVehicle(req.params.id, vehicle_id);
-      res.json({ success: true, data: updated });
+      sendResource(res, 200, updated);
     } catch (err: unknown) {
       sendServiceError(res, err);
     }

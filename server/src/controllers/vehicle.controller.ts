@@ -1,6 +1,7 @@
 import { sendServiceError } from '../services/request-error.js';
 import { Request, Response } from 'express';
 import { FleetService } from '../services/fleet.service.js';
+import { ifMatchHolds, sendResource } from '../http/etag.js';
 import { sendProblem } from '../http/problem.js';
 
 export class VehicleController {
@@ -22,7 +23,7 @@ export class VehicleController {
         sendProblem(res, 404, 'Vehicle not found');
         return;
       }
-      res.json({ success: true, data: vehicle });
+      sendResource(res, 200, vehicle);
     } catch (err: unknown) {
       sendServiceError(res, err);
     }
@@ -35,8 +36,9 @@ export class VehicleController {
         sendProblem(res, 400, 'Invalid status. Must be idle, en_route, or maintenance');
         return;
       }
+      if (!ifMatchHolds(req, res, this.fleetService.getVehicleById(req.params.id))) return;
       const updated = this.fleetService.updateVehicleStatus(req.params.id, status);
-      res.json({ success: true, data: updated });
+      sendResource(res, 200, updated);
     } catch (err: unknown) {
       sendServiceError(res, err);
     }
