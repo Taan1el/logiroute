@@ -25,6 +25,7 @@ All notable changes to this project are documented here. The format follows [Kee
 - Request bodies are limited to 16 KB (413) and must be JSON (415). A field or query parameter a route does not list, a list or object where one value belongs, an over-long text, a zone color that is not `#` and six hex digits, and an id that is not 1 to 64 plain characters now answer 400.
 - CORS is off by default. Before, every origin was allowed. List the origins that need it in `CORS_ORIGINS`.
 - SQLite connections also set `synchronous=NORMAL`.
+- The normal client build keeps fonts as files, as the Pages build already did, so the server's Content-Security-Policy can refuse data fonts.
 - The container health check calls `/livez` with node and compose no longer overrides it. CI now also checks `/livez`, `/readyz`, the container health state and a clean stop.
 - The console keeps what it shows when a refresh fails or is limited, instead of emptying the lists, and reads error text from problem responses.
 
