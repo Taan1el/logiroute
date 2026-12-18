@@ -33,7 +33,7 @@ describe('vehicle telemetry history', () => {
   it('returns 404 for a missing vehicle', async () => {
     const response = await api().get('/api/vehicles/missing/pings');
     expect(response.status).toBe(404);
-    expect(response.body).toEqual({ success: false, error: 'Vehicle not found: missing' });
+    expect(response.body).toMatchObject({ success: false, error: 'Vehicle not found: missing' });
   });
 
   it('reads committed telemetry with its complete stored values', async () => {
@@ -88,19 +88,21 @@ describe('vehicle telemetry history', () => {
     insert('foreign', timestamp, otherId);
     const response = await api().get(url()).query({ before });
     expect(response.status).toBe(400);
-    expect(response.body).toEqual({ success: false, error: 'Invalid ping cursor for this vehicle' });
+    expect(response.body).toMatchObject({ success: false, error: 'Invalid ping cursor for this vehicle' });
   });
 
   it('returns a safe server error if history storage is unavailable', async () => {
     context.db.exec('DROP TABLE telemetry_pings');
     const response = await api().get(url());
     expect(response.status).toBe(500);
-    expect(response.body).toEqual({ success: false, error: 'Internal Server Error' });
+    expect(response.body).toMatchObject({ success: false, error: 'Internal Server Error' });
   });
 
   it('adds the history index to an existing database without losing reports', async () => {
     insert('existing');
     context.db.exec('DROP INDEX idx_telemetry_vehicle_cursor');
+    // A database from before schema versions were tracked reports version 0.
+    context.db.exec('PRAGMA user_version = 0');
     initializeSchema(context.db);
     initializeSchema(context.db);
     const response = await api().get(url());

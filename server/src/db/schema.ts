@@ -1,6 +1,7 @@
 import { DatabaseSync } from 'node:sqlite';
 
-export function initializeSchema(db: DatabaseSync): void {
+/** Version 1 is the schema as first released. Every statement is guarded, so it also fits databases made before versions were tracked. */
+function createBaseline(db: DatabaseSync): void {
   db.exec(`
     CREATE TABLE IF NOT EXISTS vehicles (
       id TEXT PRIMARY KEY,
@@ -72,4 +73,35 @@ export function initializeSchema(db: DatabaseSync): void {
 
     CREATE INDEX IF NOT EXISTS idx_alerts_created_at ON alert_events(created_at DESC);
   `);
+}
+
+/**
+ * One entry per schema version, in order. To change the schema, add a function
+ * to the end: it runs once, inside a transaction, on every database that is
+ * still at an older version. Never edit an entry that has shipped.
+ */
+const MIGRATIONS: Array<(db: DatabaseSync) => void> = [createBaseline];
+
+export const SCHEMA_VERSION = MIGRATIONS.length;
+
+export function schemaVersion(db: DatabaseSync): number {
+  return (db.prepare('PRAGMA user_version').get() as { user_version: number }).user_version;
+}
+
+export function initializeSchema(db: DatabaseSync): void {
+  const current = schemaVersion(db);
+  if (current > SCHEMA_VERSION) {
+    throw new Error(`The database is at schema version ${current}, but this server only knows up to ${SCHEMA_VERSION}. Update the server before using this database.`);
+  }
+  for (let version = current; version < SCHEMA_VERSION; version += 1) {
+    db.exec('BEGIN IMMEDIATE');
+    try {
+      MIGRATIONS[version](db);
+      db.exec(`PRAGMA user_version = ${version + 1}`);
+      db.exec('COMMIT');
+    } catch (error) {
+      db.exec('ROLLBACK');
+      throw error;
+    }
+  }
 }
