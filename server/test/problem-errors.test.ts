@@ -13,6 +13,7 @@ describe('error responses', () => {
     status,
     title: expect.any(String),
     detail: expect.any(String),
+    instance: expect.stringMatching(/^urn:request:[\w.-]+$/),
   });
 
   it('answers an unknown API route as application/problem+json and keeps success and error', async () => {
@@ -20,6 +21,7 @@ describe('error responses', () => {
     expect(res.status).toBe(404);
     expect(res.headers['content-type']).toMatch(/^application\/problem\+json/);
     expect(res.body).toEqual({ ...problem(404), title: 'Not Found', success: false, error: 'Not found', detail: 'Not found' });
+    expect(res.body.instance).toBe(`urn:request:${res.headers['x-request-id']}`);
   });
 
   it('answers a missing record the same way, with the message the client already shows', async () => {
@@ -97,7 +99,7 @@ describe('error responses', () => {
     expect(res.body).toMatchObject({ ...problem(500), title: 'Internal Server Error', success: false, error: 'Internal Server Error' });
     const text = JSON.stringify(res.body);
     for (const leaked of ['SQLITE', 'SELECT', 'private', 'logiroute.db', 'stack', 'at ']) expect(text).not.toContain(leaked);
-    expect(Object.keys(res.body).sort()).toEqual(['detail', 'error', 'status', 'success', 'title', 'type']);
+    expect(Object.keys(res.body).sort()).toEqual(['detail', 'error', 'instance', 'status', 'success', 'title', 'type']);
   });
 
   it('answers a malformed address with 400 and no details', async () => {
@@ -113,7 +115,6 @@ describe('the last error handler', () => {
     const app = express();
     app.get('/boom', () => { throw new Error('C:\\secret\\path.ts line 12 password=hunter2'); });
     app.use(handleError);
-    vi.spyOn(console, 'error').mockImplementation(() => undefined);
     const res = await request(app).get('/boom');
     expect(res.status).toBe(500);
     expect(res.headers['content-type']).toMatch(/^application\/problem\+json/);

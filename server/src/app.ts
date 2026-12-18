@@ -1,7 +1,9 @@
 import express, { Express, type NextFunction, type Request, type Response } from 'express';
 import cors from 'cors';
 import helmet from 'helmet';
+import { pinoHttp } from 'pino-http';
 import { rateLimit } from 'express-rate-limit';
+import type { Logger } from 'pino';
 import path from 'node:path';
 import fs from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
@@ -10,6 +12,8 @@ import { initializeSchema } from './db/schema.js';
 import { seedDatabase } from './db/seed.js';
 import { createApiRouter } from './routes/api.routes.js';
 import { loadConfig, type ServerConfig } from './config.js';
+import { cap, createLogger } from './logger.js';
+import { requestId } from './http/request-id.js';
 import { sendProblem } from './http/problem.js';
 
 /** Largest legitimate request is a delivery with a 200 character address, well under 1 KB. */
@@ -29,13 +33,17 @@ export const CONTENT_SECURITY_POLICY = {
   'frame-ancestors': ["'none'"],
 };
 
+const HEALTH_PATHS = new Set(['/api/health']);
+
 export interface AppOptions {
   config?: Partial<ServerConfig>;
+  logger?: Logger;
 }
 
 export interface AppContext {
   app: Express;
   db: DatabaseSync;
+  logger: Logger;
 }
 
 /** Finds the built client: CLIENT_DIST, then next to the sources, then next to the compiled output. */
@@ -55,7 +63,7 @@ function noStore(_req: Request, res: Response, next: NextFunction): void {
 }
 
 /** Turns an error that reached the end of the chain into a problem response without leaking its details. */
-export function handleError(err: unknown, _req: Request, res: Response, next: NextFunction): void {
+export function handleError(err: unknown, req: Request, res: Response, next: NextFunction): void {
   if (res.headersSent) {
     next(err);
     return;
@@ -70,16 +78,42 @@ export function handleError(err: unknown, _req: Request, res: Response, next: Ne
   } else if (typeof err === 'object' && err !== null && (err as { status?: unknown }).status === 400) {
     sendProblem(res, 400, 'The request could not be read. Check the address and the body.', { error: 'Bad Request' });
   } else {
-    console.error('Unhandled server error:', err);
+    req.log?.error({ err }, 'unhandled error');
     sendProblem(res, 500, 'The server could not complete the request. Try again, and report it if it keeps happening.', { error: 'Internal Server Error' });
   }
 }
 
 export function createApp(dbPath?: string, shouldSeed = true, options: AppOptions = {}): AppContext {
   const config: ServerConfig = { ...loadConfig(), ...options.config };
+  const logger = options.logger ?? createLogger(config.logLevel);
+
   const app = express();
   app.disable('x-powered-by');
   if (config.trustProxyHops > 0) app.set('trust proxy', config.trustProxyHops);
+
+  const db = createDatabase(dbPath);
+  initializeSchema(db);
+  if (shouldSeed) {
+    seedDatabase(db);
+  }
+
+  app.use(requestId);
+  app.use(
+    pinoHttp({
+      logger,
+      genReqId: (req) => req.id ?? '',
+      autoLogging: { ignore: (req) => HEALTH_PATHS.has((req.url ?? '').split('?')[0]) },
+      customLogLevel: (_req, res, error) => (error || res.statusCode >= 500 ? 'error' : res.statusCode >= 400 ? 'warn' : 'info'),
+      customProps: (_req, res) => {
+        const problem = (res as unknown as Response).locals?.problem;
+        return problem ? { problem: { status: problem.status, detail: cap(problem.detail) } } : {};
+      },
+      serializers: {
+        req: (req) => ({ id: req.id, method: req.method, url: cap(req.url), remoteAddress: req.remoteAddress }),
+        res: (res) => ({ statusCode: res.statusCode }),
+      },
+    }),
+  );
 
   app.use(
     helmet({
@@ -120,7 +154,6 @@ export function createApp(dbPath?: string, shouldSeed = true, options: AppOption
     legacyHeaders: false,
     handler: tooManyRequests,
   });
-  // Routes that change data, and so write to the database, get a tighter limit of their own.
   const writeLimiter = rateLimit({
     windowMs: config.rateLimitWindowMs,
     limit: config.writeLimitMax,
@@ -142,12 +175,6 @@ export function createApp(dbPath?: string, shouldSeed = true, options: AppOption
   });
   app.use('/api', express.json({ limit: JSON_BODY_LIMIT }));
 
-  const db = createDatabase(dbPath);
-  initializeSchema(db);
-  if (shouldSeed) {
-    seedDatabase(db);
-  }
-
   app.use('/api', createApiRouter(db));
   app.use('/api', (_req, res) => {
     sendProblem(res, 404, 'Not found');
@@ -166,5 +193,5 @@ export function createApp(dbPath?: string, shouldSeed = true, options: AppOption
   });
   app.use(handleError);
 
-  return { app, db };
+  return { app, db, logger };
 }

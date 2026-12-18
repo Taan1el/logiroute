@@ -1,10 +1,18 @@
 import { createApp } from './app.js';
+import { loadConfig, type ServerConfig } from './config.js';
+import { createLogger } from './logger.js';
 
-const PORT = process.env.PORT ? parseInt(process.env.PORT, 10) : 4000;
+let config: ServerConfig;
+try {
+  config = loadConfig();
+} catch (error) {
+  process.stderr.write(`${JSON.stringify({ level: 'fatal', service: 'logiroute-api', msg: error instanceof Error ? error.message : 'Invalid configuration' })}\n`);
+  process.exit(1);
+}
 
-const { app } = createApp();
+const logger = createLogger(config.logLevel);
+const { app } = createApp(undefined, true, { config, logger });
 
-app.listen(PORT, () => {
-  console.log(`[LogiRoute API] Running on http://localhost:${PORT}`);
-  console.log(`[LogiRoute API] Healthcheck at http://localhost:${PORT}/api/health`);
+app.listen(config.port, () => {
+  logger.info({ event: 'startup', port: config.port, trustProxyHops: config.trustProxyHops, corsOrigins: config.corsOrigins.length }, 'listening');
 });

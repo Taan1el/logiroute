@@ -14,5 +14,6 @@ export function sendServiceError(res: Response, error: unknown): void {
     sendProblem(res, error.status, error.message);
     return;
   }
+  res.req.log?.error({ err: error }, 'request failed');
   sendProblem(res, 500, 'The server could not complete the request. Try again, and report it if it keeps happening.', { error: 'Internal Server Error' });
 }
