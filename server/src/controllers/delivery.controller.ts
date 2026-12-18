@@ -2,6 +2,7 @@ import { sendServiceError } from '../services/request-error.js';
 import { Request, Response } from 'express';
 import { DeliveryService } from '../services/delivery.service.js';
 import { DeliveryStatus } from '../../../shared/types.js';
+import { sendProblem } from '../http/problem.js';
 
 export class DeliveryController {
   constructor(private deliveryService: DeliveryService) {}
@@ -20,7 +21,7 @@ export class DeliveryController {
     try {
       const delivery = this.deliveryService.getDeliveryById(req.params.id);
       if (!delivery) {
-        res.status(404).json({ success: false, error: 'Delivery not found' });
+        sendProblem(res, 404, 'Delivery not found');
         return;
       }
       res.json({ success: true, data: delivery });
@@ -42,7 +43,7 @@ export class DeliveryController {
     try {
       const { status } = req.body ?? {};
       if (!status) {
-        res.status(400).json({ success: false, error: 'status is required' });
+        sendProblem(res, 400, 'status is required');
         return;
       }
       const updated = this.deliveryService.updateDeliveryStatus(req.params.id, status);
@@ -56,7 +57,7 @@ export class DeliveryController {
     try {
       const { vehicle_id } = req.body ?? {};
       if (!vehicle_id) {
-        res.status(400).json({ success: false, error: 'vehicle_id is required' });
+        sendProblem(res, 400, 'vehicle_id is required');
         return;
       }
       const updated = this.deliveryService.assignVehicle(req.params.id, vehicle_id);

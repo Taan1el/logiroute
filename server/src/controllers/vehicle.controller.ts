@@ -1,6 +1,7 @@
 import { sendServiceError } from '../services/request-error.js';
 import { Request, Response } from 'express';
 import { FleetService } from '../services/fleet.service.js';
+import { sendProblem } from '../http/problem.js';
 
 export class VehicleController {
   constructor(private fleetService: FleetService) {}
@@ -18,7 +19,7 @@ export class VehicleController {
     try {
       const vehicle = this.fleetService.getVehicleById(req.params.id);
       if (!vehicle) {
-        res.status(404).json({ success: false, error: 'Vehicle not found' });
+        sendProblem(res, 404, 'Vehicle not found');
         return;
       }
       res.json({ success: true, data: vehicle });
@@ -31,7 +32,7 @@ export class VehicleController {
     try {
       const { status } = req.body ?? {};
       if (!status || !['idle', 'en_route', 'maintenance'].includes(status)) {
-        res.status(400).json({ success: false, error: 'Invalid status. Must be idle, en_route, or maintenance' });
+        sendProblem(res, 400, 'Invalid status. Must be idle, en_route, or maintenance');
         return;
       }
       const updated = this.fleetService.updateVehicleStatus(req.params.id, status);

@@ -1,8 +1,9 @@
 import type { Response } from 'express';
+import { sendProblem } from '../http/problem.js';
 
 /** An expected rejection that is safe to explain to an API client. */
 export class RequestError extends Error {
-  constructor(message: string, readonly status: 400 | 404 = 400) {
+  constructor(message: string, readonly status: 400 | 404 | 412 = 400) {
     super(message);
     this.name = 'RequestError';
   }
@@ -10,8 +11,8 @@ export class RequestError extends Error {
 
 export function sendServiceError(res: Response, error: unknown): void {
   if (error instanceof RequestError) {
-    res.status(error.status).json({ success: false, error: error.message });
+    sendProblem(res, error.status, error.message);
     return;
   }
-  res.status(500).json({ success: false, error: 'Internal Server Error' });
+  sendProblem(res, 500, 'The server could not complete the request. Try again, and report it if it keeps happening.', { error: 'Internal Server Error' });
 }

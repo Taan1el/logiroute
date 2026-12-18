@@ -35,7 +35,7 @@ describe('API storage error classification', () => {
       vi.spyOn(context.db, 'prepare').mockImplementation(() => { throw error; });
       const response = await request(context.app)[method](url).send(body);
       expect(response.status).toBe(500);
-      expect(response.body).toEqual({ success: false, error: 'Internal Server Error' });
+      expect(response.body).toMatchObject({ success: false, error: 'Internal Server Error' });
     });
   });
 });

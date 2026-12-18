@@ -26,7 +26,7 @@ describe('delivery transaction recovery', () => {
     const failed = await api().post('/api/deliveries').send({ ...input, vehicle_id: idle.id });
     expect(failed.body.success).toBe(false);
     expect(failed.status).toBe(500);
-    expect(failed.body).toEqual({ success: false, error: 'Internal Server Error' });
+    expect(failed.body).toMatchObject({ success: false, error: 'Internal Server Error' });
     expect(await snapshot()).toEqual(before);
 
     context.db.exec('DROP TRIGGER fail_write');
@@ -51,7 +51,7 @@ describe('delivery transaction recovery', () => {
     const failed = await assign();
     expect(failed.body.success).toBe(false);
     expect(failed.status).toBe(500);
-    expect(failed.body).toEqual({ success: false, error: 'Internal Server Error' });
+    expect(failed.body).toMatchObject({ success: false, error: 'Internal Server Error' });
     expect(await snapshot()).toEqual(before);
 
     context.db.exec('DROP TRIGGER fail_write');
@@ -74,7 +74,7 @@ describe('delivery transaction recovery', () => {
     const failed = await api().patch(url).send({ status: 'completed' });
     expect(failed.body.success).toBe(false);
     expect(failed.status).toBe(500);
-    expect(failed.body).toEqual({ success: false, error: 'Internal Server Error' });
+    expect(failed.body).toMatchObject({ success: false, error: 'Internal Server Error' });
     expect(await snapshot()).toEqual(before);
 
     context.db.exec('DROP TRIGGER fail_write');
