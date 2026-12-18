@@ -1,5 +1,6 @@
 import express, { Express, type NextFunction, type Request, type Response } from 'express';
 import cors from 'cors';
+import helmet from 'helmet';
 import path from 'node:path';
 import fs from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
@@ -7,10 +8,29 @@ import { createDatabase } from './db/database.js';
 import { initializeSchema } from './db/schema.js';
 import { seedDatabase } from './db/seed.js';
 import { createApiRouter } from './routes/api.routes.js';
+import { loadConfig, type ServerConfig } from './config.js';
 import { sendProblem } from './http/problem.js';
 
 /** Largest legitimate request is a delivery with a 200 character address, well under 1 KB. */
 export const JSON_BODY_LIMIT = '16kb';
+
+/** Same sources as the Content-Security-Policy of the Pages build, plus the framing and plugin bans that only a header can carry. */
+export const CONTENT_SECURITY_POLICY = {
+  'default-src': ["'self'"],
+  'connect-src': ["'self'"],
+  'img-src': ["'self'", 'data:', 'blob:'],
+  'style-src': ["'self'", "'unsafe-inline'"],
+  'font-src': ["'self'"],
+  'script-src': ["'self'"],
+  'base-uri': ["'self'"],
+  'form-action': ["'none'"],
+  'object-src': ["'none'"],
+  'frame-ancestors': ["'none'"],
+};
+
+export interface AppOptions {
+  config?: Partial<ServerConfig>;
+}
 
 export interface AppContext {
   app: Express;
@@ -26,6 +46,11 @@ function findClientDist(): string | null {
     path.resolve(here, '../../../../client/dist'),
   ].filter(Boolean);
   return candidates.find((dir) => fs.existsSync(path.join(dir, 'index.html'))) ?? null;
+}
+
+function noStore(_req: Request, res: Response, next: NextFunction): void {
+  res.setHeader('Cache-Control', 'no-store');
+  next();
 }
 
 /** Turns an error that reached the end of the chain into a problem response without leaking its details. */
@@ -49,9 +74,40 @@ export function handleError(err: unknown, _req: Request, res: Response, next: Ne
   }
 }
 
-export function createApp(dbPath?: string, shouldSeed = true): AppContext {
+export function createApp(dbPath?: string, shouldSeed = true, options: AppOptions = {}): AppContext {
+  const config: ServerConfig = { ...loadConfig(), ...options.config };
   const app = express();
-  app.use(cors());
+  app.disable('x-powered-by');
+  if (config.trustProxyHops > 0) app.set('trust proxy', config.trustProxyHops);
+
+  app.use(
+    helmet({
+      contentSecurityPolicy: { useDefaults: false, directives: CONTENT_SECURITY_POLICY },
+      referrerPolicy: { policy: 'strict-origin-when-cross-origin' },
+      crossOriginOpenerPolicy: { policy: 'same-origin' },
+      hsts: { maxAge: 31536000, includeSubDomains: true },
+    }),
+  );
+  app.use((_req, res, next) => {
+    res.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
+    next();
+  });
+
+  // Browsers get no cross-origin access unless CORS_ORIGINS lists their origin.
+  if (config.corsOrigins.length > 0) {
+    app.use(
+      '/api',
+      cors({
+        origin: config.corsOrigins,
+        methods: ['GET', 'POST', 'PATCH', 'OPTIONS'],
+        allowedHeaders: ['Content-Type', 'If-Match', 'X-Request-Id'],
+        exposedHeaders: ['ETag', 'X-Request-Id', 'Retry-After'],
+        maxAge: 600,
+      }),
+    );
+  }
+
+  app.use('/api', noStore);
   app.use('/api', (req, res, next) => {
     // req.is is null when there is no body at all, and false when the body is not JSON.
     const empty = req.headers['content-length'] === '0';
