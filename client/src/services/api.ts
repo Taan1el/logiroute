@@ -8,6 +8,7 @@ import {
   DeliveryStatus,
   CreateDeliveryDto,
   IngestTelemetryDto,
+  TelemetryHistoryPage,
 } from '../../../shared/types';
 
 const API_BASE = '/api';
@@ -24,9 +25,20 @@ export interface Backend {
   ingestTelemetry(data: IngestTelemetryDto): Promise<{ vehicle: Vehicle; triggeredAlerts: AlertEvent[] }>;
   getAlerts(limit?: number): Promise<AlertEvent[]>;
   getMetrics(): Promise<FleetMetrics>;
+  /** Only the HTTP client has stored reports; the in-browser demo leaves this out. */
+  getVehiclePings?(id: string, before?: string): Promise<TelemetryHistoryPage>;
 }
 
 export const httpApi = {
+  async getVehiclePings(id: string, before?: string): Promise<TelemetryHistoryPage> {
+    const query = new URLSearchParams({ limit: '20' });
+    if (before) query.set('before', before);
+    const res = await fetch(`${API_BASE}/vehicles/${encodeURIComponent(id)}/pings?${query}`);
+    if (!res.ok) throw new Error('Could not load position history. Try again.');
+    const json = await res.json();
+    return json.data;
+  },
+
   async getHealth(): Promise<{ status: string; timestamp: string }> {
     const res = await fetch(`${API_BASE}/health`);
     return res.json();
