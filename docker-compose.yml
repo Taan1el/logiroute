@@ -9,11 +9,8 @@ services:
     volumes:
       - logiroute-data:/data
     restart: unless-stopped
-    healthcheck:
-      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:4000/api/health"]
-      interval: 15s
-      timeout: 5s
-      retries: 3
+    # The image defines the health check (GET /livez with node). Allow more than the 10 s the server waits for open requests.
+    stop_grace_period: 15s
 
 volumes:
   logiroute-data:

@@ -9,3 +9,12 @@ docs
 *.db-wal
 *.db-shm
 .env
+.env.*
+**/.env
+**/.env.*
+coverage
+**/coverage
+test-results
+**/test-results
+*.tsbuildinfo
+.omx

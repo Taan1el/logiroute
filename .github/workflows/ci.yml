@@ -44,6 +44,19 @@ jobs:
             if curl -fsS http://127.0.0.1:4000$p > /dev/null; then echo "health ok at $p"; healthy=1; break; fi
           done
           test "$healthy" = "1"
+          curl -fsS http://127.0.0.1:4000/livez
+          curl -fsS http://127.0.0.1:4000/readyz
+          curl -fsSI http://127.0.0.1:4000/api/vehicles | grep -i '^cache-control: no-store'
+          healthy=0
+          for i in $(seq 1 30); do
+            if [ "$(docker inspect -f '{{.State.Health.Status}}' logiroute)" = "healthy" ]; then healthy=1; break; fi
+            sleep 2
+          done
+          test "$healthy" = "1"
+      - name: Stop the container and check it exits cleanly
+        run: |
+          docker stop --time 20 logiroute
+          test "$(docker inspect -f '{{.State.ExitCode}}' logiroute)" = "0"
       - name: Container logs
         if: always()
         run: docker logs logiroute || true
