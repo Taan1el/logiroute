@@ -1,6 +1,7 @@
 import express, { Express, type NextFunction, type Request, type Response } from 'express';
 import cors from 'cors';
 import helmet from 'helmet';
+import { rateLimit } from 'express-rate-limit';
 import path from 'node:path';
 import fs from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
@@ -107,7 +108,29 @@ export function createApp(dbPath?: string, shouldSeed = true, options: AppOption
     );
   }
 
-  app.use('/api', noStore);
+  const tooManyRequests = (req: Request, res: Response): void => {
+    const resetTime = (req as Request & { rateLimit?: { resetTime?: Date } }).rateLimit?.resetTime;
+    const seconds = Math.max(1, Math.ceil(((resetTime?.getTime() ?? Date.now() + config.rateLimitWindowMs) - Date.now()) / 1000));
+    sendProblem(res, 429, `Too many requests. Wait ${seconds} seconds and try again.`, { error: 'Too many requests', headers: { 'Retry-After': String(seconds) } });
+  };
+  const apiLimiter = rateLimit({
+    windowMs: config.rateLimitWindowMs,
+    limit: config.rateLimitMax,
+    standardHeaders: 'draft-7',
+    legacyHeaders: false,
+    handler: tooManyRequests,
+  });
+  // Routes that change data, and so write to the database, get a tighter limit of their own.
+  const writeLimiter = rateLimit({
+    windowMs: config.rateLimitWindowMs,
+    limit: config.writeLimitMax,
+    standardHeaders: false,
+    legacyHeaders: false,
+    skip: (req) => req.method === 'GET' || req.method === 'HEAD' || req.method === 'OPTIONS',
+    handler: tooManyRequests,
+  });
+
+  app.use('/api', noStore, apiLimiter, writeLimiter);
   app.use('/api', (req, res, next) => {
     // req.is is null when there is no body at all, and false when the body is not JSON.
     const empty = req.headers['content-length'] === '0';
