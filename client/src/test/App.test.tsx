@@ -193,10 +193,13 @@ describe('refresh loop', () => {
     render(<App />);
     await flush();
     const afterLoad = fake.fetchMock.mock.calls.length;
-    expect(afterLoad).toBe(5);
+    expect(afterLoad).toBe(6);
+    const historyCalls = () => fake.fetchMock.mock.calls.filter(([url]) => url.includes('/pings?'));
+    expect(historyCalls()).toHaveLength(1);
 
     await act(async () => { await vi.advanceTimersByTimeAsync(3500); });
     expect(fake.fetchMock.mock.calls.length).toBe(afterLoad + 5);
+    expect(historyCalls()).toHaveLength(1);
 
     fireEvent.click(screen.getByRole('button', { name: 'Pause updates' }));
     const paused = fake.fetchMock.mock.calls.length;

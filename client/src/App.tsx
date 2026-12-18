@@ -28,6 +28,7 @@ import { WorkspaceBar } from './components/WorkspaceBar';
 import { UpdateNotice } from './local/UpdateNotice';
 import { initializeWorkspace } from './local/stopWorkspace';
 import { useWorkspaceState } from './local/useWorkspaceState';
+import { PositionHistory } from './components/PositionHistory';
 
 export const POLL_INTERVAL_MS = 3500;
 const TOAST_MS = 4000;
@@ -278,6 +279,7 @@ const Dispatch: React.FC = () => {
             <h2 id="ping-heading">Send a position ping</h2>
             <PingForm vehicles={vehicles} onSendPing={sendPing} onAdvanceFleet={advanceFleet} onNotice={showToast} />
           </section>
+          <PositionHistory vehicle={activeVehicle} />
         </aside>
       </main>
 

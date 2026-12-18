@@ -23,6 +23,7 @@ export function installFakeApi(clock: () => Date = () => FIXED_NOW): { backend: 
 
     try {
       if (method === 'GET' && path === '/vehicles') return respond(await backend.getVehicles());
+      if (method === 'GET' && /^\/vehicles\/[^/]+\/pings$/.test(path)) return respond({ items: [], next_cursor: null });
       if (method === 'GET' && path === '/geofences') return respond(await backend.getGeofences());
       if (method === 'GET' && path === '/deliveries') return respond(await backend.getDeliveries());
       if (method === 'GET' && path === '/alerts') return respond(await backend.getAlerts(Number(url.searchParams.get('limit') ?? 50)));

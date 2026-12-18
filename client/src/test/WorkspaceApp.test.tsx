@@ -46,6 +46,7 @@ describe('data source in the Pages build', () => {
     await renderPagesApp();
     expect(await screen.findByRole('heading', { name: 'Send a position ping' })).toBeInTheDocument();
     expect(screen.getByRole('heading', { name: 'Alerts' })).toBeInTheDocument();
+    expect(screen.getByText(/Position history is available when connected to the server/)).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Sample data' })).toHaveAttribute('aria-pressed', 'true');
     expect(screen.getByText(/Sample vehicles and pings are simulated\. In your workspace, LogiRoute plans routes from your stop list; it does not track vehicles\./)).toBeInTheDocument();
     expect(screen.getByText('Demo: everything runs in your browser with sample data.')).toBeInTheDocument();
@@ -56,7 +57,7 @@ describe('data source in the Pages build', () => {
     await screen.findByRole('heading', { name: 'Send a position ping' });
     await user.click(screen.getByRole('button', { name: 'Your workspace' }));
     expect(await screen.findByRole('heading', { name: 'Your workspace is empty' })).toBeInTheDocument();
-    for (const gone of ['Send a position ping', 'Alerts', 'Deliveries']) expect(screen.queryByRole('heading', { name: gone })).not.toBeInTheDocument();
+    for (const gone of ['Send a position ping', 'Alerts', 'Deliveries', 'Position history']) expect(screen.queryByRole('heading', { name: new RegExp(gone) })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /Pause updates|Resume updates/ })).not.toBeInTheDocument();
     expect(screen.queryByText(/Battery avg|Refreshing every|alerts? in 24 h/)).not.toBeInTheDocument();
     expect(screen.getByText('Your stops stay in this browser. LogiRoute plans routes from your stop list; it does not track vehicles.')).toBeInTheDocument();
