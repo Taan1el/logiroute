@@ -172,6 +172,46 @@ describe('new delivery dialog', () => {
     expect(screen.getByRole('dialog')).toBeInTheDocument();
   });
 
+  it('moves focus to an error summary that links to the field, and keeps what was typed', async () => {
+    const user = userEvent.setup();
+    render(<App />);
+    await ready();
+    await user.click(screen.getByRole('button', { name: 'New delivery' }));
+    const dialog = screen.getByRole('dialog');
+    const lat = within(dialog).getByLabelText('Drop-off latitude');
+    await user.clear(lat);
+    await user.type(lat, '95');
+    await user.click(within(dialog).getByRole('button', { name: 'Create delivery' }));
+
+    const summary = await within(dialog).findByRole('alert');
+    expect(summary).toHaveFocus();
+    expect(within(summary).getByRole('heading', { name: 'There is a problem' })).toBeInTheDocument();
+    const link = within(summary).getByRole('link', { name: /dropoff_lat must be a finite number/ });
+    expect(lat).toHaveAttribute('aria-invalid', 'true');
+    expect(lat).toHaveAccessibleDescription(/dropoff_lat must be a finite number/);
+    expect(within(dialog).getByLabelText('Drop-off longitude')).not.toHaveAttribute('aria-invalid');
+
+    expect(lat).toHaveValue(95);
+    expect(within(dialog).getByLabelText('Destination address')).toHaveValue('Rotermanni 8, Tallinn');
+
+    await user.click(link);
+    expect(lat).toHaveFocus();
+  });
+
+  it('shows a problem that belongs to no field in the summary without a link', async () => {
+    const user = userEvent.setup();
+    render(<App />);
+    await ready();
+    await user.click(screen.getByRole('button', { name: 'New delivery' }));
+    const dialog = screen.getByRole('dialog');
+    fake.fetchMock.mockRejectedValueOnce(new Error('The connection was lost'));
+    await user.click(within(dialog).getByRole('button', { name: 'Create delivery' }));
+    const summary = await within(dialog).findByRole('alert');
+    expect(summary).toHaveFocus();
+    expect(summary).toHaveTextContent('The connection was lost');
+    expect(within(summary).queryByRole('link')).not.toBeInTheDocument();
+  });
+
   it('fills the form from a known address and closes on Escape', async () => {
     const user = userEvent.setup();
     render(<App />);
