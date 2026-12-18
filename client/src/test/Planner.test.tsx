@@ -390,3 +390,27 @@ describe('saving in this browser', () => {
     expect(downloadFile).toHaveBeenCalledWith('logiroute-plan.csv', expect.stringContaining('Alpha'), 'text/csv;charset=utf-8');
   });
 });
+
+describe('focus after a removal', () => {
+  it('moves focus to the Vehicles heading when a vehicle is removed, and to the empty heading when the workspace is cleared', async () => {
+    const { user } = await setup(TWO_VEHICLES);
+    await user.click(screen.getByRole('button', { name: /^Remove Van A$/ }));
+    await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Remove vehicle' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    expect(document.activeElement).not.toBe(document.body);
+    expect(document.activeElement).toBe(screen.getByRole('heading', { name: 'Vehicles' }));
+
+    await user.click(screen.getByRole('button', { name: 'Clear workspace' }));
+    await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Clear workspace' }));
+    const heading = await screen.findByRole('heading', { name: 'Your workspace is empty' });
+    await waitFor(() => expect(document.activeElement).toBe(heading));
+  });
+
+  it('still returns focus to the button that opened the question when it is cancelled', async () => {
+    const { user } = await setup(TWO_VEHICLES);
+    const open = screen.getByRole('button', { name: /^Remove Van A$/ });
+    await user.click(open);
+    await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Cancel' }));
+    expect(open).toHaveFocus();
+  });
+});

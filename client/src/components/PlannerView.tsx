@@ -51,6 +51,8 @@ export const PlannerView: React.FC = () => {
   const [actionError, setActionError] = useState('');
   const toastTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const focusRequest = useRef<{ stopId: string; kind: 'up' | 'down' } | null>(null);
+  // Where focus goes once a removal has been rendered, because the button that opened the question may be gone.
+  const focusAfterRemoval = useRef<'vehicles' | 'empty' | null>(null);
 
   const showToast = useCallback((message: string) => {
     setToast(message);
@@ -70,6 +72,14 @@ export const PlannerView: React.FC = () => {
     const other = document.querySelector<HTMLButtonElement>(`[data-move="${request.kind === 'up' ? 'down' : 'up'}:${request.stopId}"]:not(:disabled)`);
     (wanted ?? other)?.focus();
   }, [data]);
+
+  useEffect(() => {
+    const target = focusAfterRemoval.current;
+    if (!target) return;
+    if (target === 'empty' && (state.loadError || (data && data.stops.length > 0))) return;
+    focusAfterRemoval.current = null;
+    document.getElementById(target === 'vehicles' ? 'vehicles-heading' : 'empty-title')?.focus();
+  }, [data, state.loadError]);
 
   const edit = (change: (current: WorkspaceData) => WorkspaceData, message?: string) => {
     setActionError('');
@@ -213,7 +223,7 @@ export const PlannerView: React.FC = () => {
 
       {!state.loadError && empty && (
         <section className="stage-message" aria-labelledby="empty-title">
-          <h2 id="empty-title">Your workspace is empty</h2>
+          <h2 id="empty-title" tabIndex={-1}>Your workspace is empty</h2>
           <p>
             Import a CSV file with a name, a latitude and a longitude for every stop. Add a vehicle column to give stops to vehicles, and window_start, window_end and service_minutes to plan around delivery windows. Everything stays in this browser.
           </p>
@@ -320,7 +330,7 @@ export const PlannerView: React.FC = () => {
             </section>
 
             <section aria-labelledby="vehicles-heading">
-              <h2 id="vehicles-heading">Vehicles</h2>
+              <h2 id="vehicles-heading" tabIndex={-1}>Vehicles</h2>
               <ul className="rows">
                 {plan.routes.map(({ vehicle, schedule }) => (
                   <li
@@ -497,7 +507,11 @@ export const PlannerView: React.FC = () => {
           onClose={() => setConfirm(null)}
           onConfirm={() => {
             setConfirm(null);
-            removeWorkspace().then(() => showToast('Workspace cleared.'), (error: unknown) => setActionError(error instanceof Error ? error.message : 'The workspace could not be cleared.'));
+            focusAfterRemoval.current = 'empty';
+            removeWorkspace().then(() => showToast('Workspace cleared.'), (error: unknown) => {
+              focusAfterRemoval.current = null;
+              setActionError(error instanceof Error ? error.message : 'The workspace could not be cleared.');
+            });
           }}
         >
           <p>
@@ -515,6 +529,7 @@ export const PlannerView: React.FC = () => {
           onConfirm={() => {
             setConfirm(null);
             setSelectedId(null);
+            focusAfterRemoval.current = 'vehicles';
             edit((current) => removeVehicle(current, removeTarget.id), `Removed ${removeTarget.name}.`);
           }}
         >
