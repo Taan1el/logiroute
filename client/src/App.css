@@ -1059,6 +1059,11 @@ input::placeholder {
     overflow: visible;
   }
 
+  /* The sticky status bar and the toast above it must never hide the control that has focus. */
+  html {
+    scroll-padding-bottom: 9.5rem;
+  }
+
   .statusbar {
     position: sticky;
     bottom: 0;
