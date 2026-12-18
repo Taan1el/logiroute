@@ -2,6 +2,47 @@
 
 All notable changes to this project are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+## [1.2.0] - 2026-12-18
+
+### Added
+
+- Position history in the dispatch console. With the server running, select a vehicle and open Position history in the dispatch details to read its stored reports 20 at a time. The page for sample data says the history needs the server, and your workspace does not show it. The API serves them newest first at `GET /api/vehicles/:id/pings`, with cursor paging.
+- `GET /livez` (answers while the process runs) and `GET /readyz` (checks the database, and answers 503 once shutdown has started). `/api/health` stays.
+- Graceful shutdown. On SIGTERM or SIGINT the server goes unready, stops accepting connections, closes idle ones, finishes running requests, closes the database and exits, or exits with code 1 after `SHUTDOWN_TIMEOUT_MS` (10 seconds).
+- Strong `ETag` headers on single vehicles and deliveries, and `If-Match` on the three change routes: an older tag answers 412 and changes nothing. `If-Match` is optional.
+- Structured JSON logs on standard output (startup, shutdown, requests, refused requests, server errors), a request id on every request (`X-Request-Id` is kept when valid and always echoed), and redaction of authorization headers, cookies and secrets. `LOG_LEVEL` sets the level.
+- Rate limits: 600 requests a minute for `/api` and 120 a minute for POST and PATCH per client address, answered with 429 and `Retry-After`. `RATE_LIMIT_WINDOW_SECONDS`, `RATE_LIMIT_MAX` and `RATE_LIMIT_WRITE_MAX` change them.
+- `TRUST_PROXY` (a number of proxy hops) and `CORS_ORIGINS` (a list of origins). The server checks its settings when it starts.
+- The schema version is stored in `PRAGMA user_version`, and a database written by a newer version is refused.
+- The workspace now asks the browser to keep it when storage runs low and says whether the browser agreed.
+- The new delivery dialog shows a failed submit in a "There is a problem" summary that takes focus and links to the field.
+
+### Changed
+
+- API errors are `application/problem+json` documents with `type`, `title`, `status`, `detail` and `instance`. `success` and `error` are still sent, with the same text as before.
+- Request bodies are limited to 16 KB (413) and must be JSON (415). A field or query parameter a route does not list, a list or object where one value belongs, an over-long text, a zone color that is not `#` and six hex digits, and an id that is not 1 to 64 plain characters now answer 400.
+- CORS is off by default. Before, every origin was allowed. List the origins that need it in `CORS_ORIGINS`.
+- SQLite connections also set `synchronous=NORMAL`.
+- The container health check calls `/livez` with node and compose no longer overrides it. CI now also checks `/livez`, `/readyz`, the container health state and a clean stop.
+- The console keeps what it shows when a refresh fails or is limited, instead of emptying the lists, and reads error text from problem responses.
+
+### Fixed
+
+- Delivery and vehicle updates, and telemetry reports, are applied in one transaction each, so a failed write leaves the previous state.
+- Storage failures answer with a fixed 500 and no database details.
+- At narrow widths the sticky status bar and the toast could hide the control that had focus. Scrolling now leaves room below them.
+- After removing a vehicle or clearing the workspace, focus moves to the Vehicles or the empty workspace heading instead of falling back to the page.
+- When a save fails, for example because browser storage is full, the status bar says to export a CSV and free space, and the change stays on screen.
+
+### Security
+
+- Security headers on every response: a Content-Security-Policy with no external source, Strict-Transport-Security, `nosniff`, a strict referrer policy, a Permissions-Policy that denies camera, microphone and geolocation, Cross-Origin-Opener-Policy `same-origin`, no `X-Powered-By`, and `Cache-Control: no-store` on `/api`.
+- Server errors never return stack traces, SQL or file paths.
+- Updated `body-parser`, `proxy-addr` and `qs` to patched versions.
+- Workflow actions are pinned to commit SHAs.
+
 ## [1.1.0] - 2026-12-13
 
 ### Added
@@ -16,19 +57,14 @@ All notable changes to this project are documented here. The format follows [Kee
 - Live telemetry, pings, alerts and fleet counts are hidden in your workspace, since they need a server. They stay in the sample data.
 - Offline use. After one visit the Pages build loads without a network. When a new version is published the page shows "A new version is ready." with a Reload button and never reloads by itself.
 - A Content-Security-Policy for the Pages build that allows no other hosts, a line on the page saying your stops stay in this browser and that the tool plans routes from your stop list and does not track vehicles, and a quiet reminder to export a CSV after you change the plan.
+- Automated accessibility checks (axe, WCAG 2 A and AA rules) for the map view, the table view and the new delivery dialog. The checks found no violations, so no UI changes were needed.
+- A test that checks every sideways scroll area (route map and stops table) is a named region reachable by keyboard, so the fix cannot regress unnoticed.
 - Tests for the CSV reader, the map fitting, 2-opt (never longer than its input, with a pinned result), haversine distance, time-window warnings, GPX validity, link splitting, the workspace store and the screens, with accessibility checks for each new screen.
 
 ### Fixed
 
 - The route map no longer clamps stops to central Tallinn when you plan your own stops; it fits the stops that are loaded.
 - The planning speed is no longer fixed at 30 km/h in your workspace. `planRoute` and `buildFleetRoutes` take an optional average speed and default to 30 km/h.
-
-## [Unreleased]
-
-### Added
-
-- Automated accessibility checks (axe, WCAG 2 A and AA rules) for the map view, the table view and the new delivery dialog. The checks found no violations, so no UI changes were needed.
-- A test that checks every sideways scroll area (route map and stops table) is a named region reachable by keyboard, so the fix cannot regress unnoticed.
 
 ## [1.0.0] - 2026-10-02
 
