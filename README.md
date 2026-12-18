@@ -144,7 +144,7 @@ All responses are `{ success, data }` or `{ success: false, error }`.
 
 Pass `next_cursor` as `before` to read the next page. A null cursor means the page reached the end. Reports sort by `created_at` descending, then `id` descending to resolve equal timestamps. Newer reports do not shift subsequent pages; refresh without a cursor to see them. This is not a frozen snapshot across requests. Invalid queries and unknown or other-vehicle cursors return 400; a missing vehicle returns 404. An existing vehicle without reports returns an empty page. Stored reports from earlier versions remain readable.
 
-The endpoint is available in server mode; the browser demo and console do not yet expose history.
+In server mode, select a vehicle and open its Position history section in the dispatch details. Each page shows up to 20 reports with receipt time, coordinates, speed, battery and heading. Older reports loads the next page; Refresh history returns to the newest page. History does not auto-refresh with fleet polling. Failed requests preserve the current page and offer a retry. The browser demo explains that report history requires the server; it does not store reports.
 
 ## Testing
 
@@ -169,7 +169,7 @@ Expected API validation failures return HTTP 400, and missing delivery or vehicl
 - The sample map is schematic: the bay, lake and streets are rough shapes, and coordinates outside 59.400..59.455 N and 24.690..24.830 E are clamped to the edge of the picture. The workspace map has no decoration and fits whatever stops are loaded; it uses an equirectangular projection, so it suits a city or a region and not stops that span continents or the 180th meridian.
 - Planning in your workspace is nearest neighbour plus 2-opt. Routes over 800 stops skip the 2-opt pass. There are no vehicle capacities and no time-window solver.
 - The console polls the API every 3.5 seconds. There is no push channel, so it is not a live tracker; positions are whatever the last ping said.
-- Position pings can be read through the paginated API. There is no history view in the console yet.
+- Position pings can be read through the paginated API and console. History refresh is manual and is unavailable in the browser demo.
 - There is no authentication, and vehicles and zones cannot be created from the console.
 - SQLite calls are synchronous. Delivery commands and telemetry reports each use a transaction; separate requests are independent. Reports have no idempotency key, so resending a successfully committed report stores another ping.
 - Zones are circles only.
@@ -180,7 +180,7 @@ The decisions behind these choices are in [docs/adr](docs/adr).
 
 - Road-aware distances and a solver that plans around time windows.
 - Vehicle and zone management in the console.
-- A console view for per-vehicle ping history.
+- Idempotency keys for safely retrying position reports.
 
 ## License
 
