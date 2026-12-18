@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { IDBFactory } from 'fake-indexeddb';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { DEFAULT_PLAN_SETTINGS } from '../../../shared/planner';
 import { parseStopsCsv } from '../../../shared/stops';
 import { workspaceFromImport } from '../../../shared/workspace';
@@ -126,5 +126,130 @@ describe('stop workspace store', () => {
     expect(store.workspaceState().mode).toBe('sample');
     expect(store.workspaceState().notice).toContain('Stops cannot be saved in this browser');
     await expect(store.replaceWorkspace(sample())).rejects.toThrow('Browser storage is not available');
+  });
+});
+
+describe('storage failures', () => {
+  afterEach(() => {
+    vi.doUnmock('../local/workspace');
+    vi.unstubAllGlobals();
+  });
+
+  /** Replaces only the save call of the storage layer, so the store runs as it does in the page. */
+  async function withSave(save: () => Promise<number>) {
+    vi.doMock('../local/workspace', async (original) => ({ ...(await original<typeof import('../local/workspace')>()), saveWorkspace: vi.fn(save) }));
+    return import('../local/stopWorkspace');
+  }
+
+  it('keeps the change on screen and tells the person to export a backup and free space when storage is full', async () => {
+    const store = await withSave(() => Promise.reject(new DOMException('The quota has been exceeded.', 'QuotaExceededError')));
+    await store.replaceWorkspace(sample());
+    const state = store.workspaceState();
+    expect(state).toMatchObject({ saveState: 'error', mode: 'workspace' });
+    expect(state.data?.stops).toHaveLength(3);
+    expect(state.saveError).toContain('Browser storage is full');
+    expect(state.saveError).toContain('Export the plan as CSV');
+    expect(state.saveError).toContain('free space');
+  });
+
+  it('says the same about export for any other write failure, with the cause', async () => {
+    const store = await withSave(() => Promise.reject(new Error('The disk is read only')));
+    await store.replaceWorkspace(sample());
+    expect(store.workspaceState().saveError).toContain('(The disk is read only)');
+    expect(store.workspaceState().saveError).toContain('Export the plan as CSV');
+    expect(store.workspaceState().data?.stops).toHaveLength(3);
+  });
+
+  it('saves again with the whole workspace on the next change after a failure', async () => {
+    let calls = 0;
+    const store = await withSave(() => (++calls === 1 ? Promise.reject(new DOMException('full', 'QuotaExceededError')) : Promise.resolve(calls)));
+    await store.replaceWorkspace(sample());
+    expect(store.workspaceState().saveState).toBe('error');
+    await store.updateWorkspace((data) => ({ ...data, settings: { ...data.settings, speedKmh: 45 } }));
+    expect(store.workspaceState()).toMatchObject({ saveState: 'saved', saveError: '' });
+    expect(store.workspaceState().data?.settings.speedKmh).toBe(45);
+  });
+
+  it('reports a full disk when only the data source choice cannot be saved', async () => {
+    const raw = await import('../local/workspace');
+    const save = vi.spyOn(raw, 'saveMode').mockRejectedValue(new DOMException('full', 'QuotaExceededError'));
+    const store = await import('../local/stopWorkspace');
+    await store.chooseWorkspaceMode('workspace');
+    expect(store.workspaceState().mode).toBe('sample');
+    expect(store.workspaceState().notice).toContain('Browser storage is full');
+    save.mockRestore();
+  });
+});
+
+describe('connection changes', () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it('closes its connection when another tab upgrades the database, so the upgrade is not blocked', async () => {
+    const store = await import('../local/stopWorkspace');
+    await store.initializeWorkspace();
+    const outcome = await new Promise<{ blocked: boolean }>((resolve, reject) => {
+      const request = indexedDB.open('logiroute-local', 2);
+      let blocked = false;
+      request.onblocked = () => { blocked = true; };
+      request.onsuccess = () => { request.result.close(); resolve({ blocked }); };
+      request.onerror = () => reject(request.error);
+    });
+    expect(outcome.blocked).toBe(false);
+  });
+
+  it('shows a message that names the fix when an upgrade is blocked by another tab', async () => {
+    vi.stubGlobal('indexedDB', {
+      open: () => {
+        const request: { onblocked?: () => void } = {};
+        queueMicrotask(() => request.onblocked?.());
+        return request;
+      },
+    });
+    const store = await import('../local/stopWorkspace');
+    await store.initializeWorkspace();
+    expect(store.workspaceState().storageError).toContain('Close other LogiRoute tabs');
+  });
+});
+
+describe('asking the browser to keep the data', () => {
+  afterEach(() => {
+    vi.doUnmock('../local/workspace');
+    vi.unstubAllGlobals();
+  });
+
+  it('asks once, after the first successful save, and records a yes', async () => {
+    const persist = vi.fn().mockResolvedValue(true);
+    vi.stubGlobal('navigator', { storage: { persist } });
+    const store = await import('../local/stopWorkspace');
+    await store.initializeWorkspace();
+    expect(persist).not.toHaveBeenCalled();
+    expect(store.workspaceState().persistence).toBe('unknown');
+    await store.replaceWorkspace(sample());
+    await store.updateWorkspace((data) => ({ ...data, settings: { ...data.settings, speedKmh: 41 } }));
+    expect(persist).toHaveBeenCalledTimes(1);
+    expect(store.workspaceState().persistence).toBe('granted');
+  });
+
+  it('records a no, and a browser that has no such call', async () => {
+    vi.stubGlobal('navigator', { storage: { persist: vi.fn().mockResolvedValue(false) } });
+    let store = await import('../local/stopWorkspace');
+    await store.replaceWorkspace(sample());
+    expect(store.workspaceState().persistence).toBe('denied');
+
+    vi.resetModules();
+    vi.stubGlobal('navigator', {});
+    store = await import('../local/stopWorkspace');
+    await store.replaceWorkspace(sample());
+    expect(store.workspaceState().persistence).toBe('unsupported');
+  });
+
+  it('does not ask when the save failed', async () => {
+    const persist = vi.fn().mockResolvedValue(true);
+    vi.stubGlobal('navigator', { storage: { persist } });
+    vi.doMock('../local/workspace', async (original) => ({ ...(await original<typeof import('../local/workspace')>()), saveWorkspace: vi.fn().mockRejectedValue(new Error('no')) }));
+    const store = await import('../local/stopWorkspace');
+    await store.replaceWorkspace(sample());
+    expect(persist).not.toHaveBeenCalled();
+    expect(store.workspaceState().persistence).toBe('unknown');
   });
 });

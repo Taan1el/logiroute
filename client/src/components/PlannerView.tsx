@@ -25,6 +25,14 @@ const TOAST_MS = 4000;
 type MapView = 'map' | 'table';
 type Confirm = { kind: 'clear' } | { kind: 'remove-vehicle'; vehicleId: string } | null;
 
+/** Said after the save state once the browser has answered the request to keep the data. */
+const PERSISTENCE_TEXT = {
+  unknown: '',
+  granted: '. The browser will keep it until you clear site data.',
+  denied: '. The browser may clear it when space runs low, so export a copy now and then.',
+  unsupported: '. This browser cannot promise to keep it, so export a copy now and then.',
+} as const;
+
 /** The planner: the workspace's stops on a fitted map, the order of each vehicle's route, and the exports. */
 export const PlannerView: React.FC = () => {
   const state = useWorkspaceState();
@@ -455,7 +463,7 @@ export const PlannerView: React.FC = () => {
 
             <section aria-labelledby="workspace-heading">
               <h2 id="workspace-heading">Workspace</h2>
-              <p className="fine">{`${data.sourceName ? `Imported from ${data.sourceName}. ` : ''}Saved only in this browser.`}</p>
+              <p className="fine">{`${data.sourceName ? `Imported from ${data.sourceName}. ` : ''}Saved only in this browser${PERSISTENCE_TEXT[state.persistence]}${state.persistence === 'unknown' ? '.' : ''}`}</p>
               <button type="button" className="btn btn-secondary" onClick={() => setConfirm({ kind: 'clear' })}>
                 <Trash2 size={16} strokeWidth={1.75} aria-hidden="true" />
                 Clear workspace
@@ -473,9 +481,11 @@ export const PlannerView: React.FC = () => {
         {data?.unbacked && !state.loadError ? (
           <span className="sync">Changes are only in this browser. Export the plan as CSV to keep a copy.</span>
         ) : (
-          <span className={state.saveState === 'error' ? 'sync sync-bad' : 'sync'}>{state.saveState === 'saving' ? 'Saving' : 'Saved in this browser'}</span>
+          <span className={state.saveState === 'error' ? 'sync sync-bad' : 'sync'}>
+            {state.saveState === 'saving' ? 'Saving' : `Saved in this browser${PERSISTENCE_TEXT[state.persistence]}`}
+          </span>
         )}
-        {state.saveState === 'error' && <span className="sync sync-bad">{state.saveError}</span>}
+        {state.saveState === 'error' && <span className="sync sync-bad" role="alert">{state.saveError}</span>}
       </footer>
       <output className="toast">{toast}</output>
 

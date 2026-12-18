@@ -354,3 +354,39 @@ describe('accessibility', () => {
     await act(async () => undefined);
   });
 });
+
+describe('saving in this browser', () => {
+  afterEach(() => {
+    vi.doUnmock('../local/workspace');
+    Reflect.deleteProperty(navigator, 'storage');
+  });
+
+  it('says plainly whether the browser agreed to keep the workspace', async () => {
+    Object.defineProperty(navigator, 'storage', { configurable: true, value: { persist: vi.fn(async () => true) } });
+    const { user } = await setup(TWO_VEHICLES);
+    await user.click(screen.getByRole('button', { name: 'Export CSV' }));
+    const bar = screen.getByRole('contentinfo');
+    await waitFor(() => expect(bar).toHaveTextContent('Saved in this browser. The browser will keep it until you clear site data.'));
+    expect(screen.getByText(/Saved only in this browser\. The browser will keep it/)).toBeInTheDocument();
+  });
+
+  it('says the browser may clear it when the browser refuses or cannot promise', async () => {
+    const { user } = await setup(TWO_VEHICLES);
+    await user.click(screen.getByRole('button', { name: 'Export CSV' }));
+    await waitFor(() => expect(screen.getByRole('contentinfo')).toHaveTextContent('This browser cannot promise to keep it'));
+  });
+
+  it('announces a failed save, keeps the plan on screen and still exports it', async () => {
+    vi.doMock('../local/workspace', async (original) => ({
+      ...(await original<typeof import('../local/workspace')>()),
+      saveWorkspace: vi.fn().mockRejectedValue(new DOMException('The quota has been exceeded.', 'QuotaExceededError')),
+    }));
+    const { user } = await setup(TWO_VEHICLES);
+    const alert = await screen.findByRole('alert');
+    expect(alert).toHaveTextContent('Browser storage is full');
+    expect(alert).toHaveTextContent('Export the plan as CSV');
+    expect(screen.getByRole('region', { name: /^Route for / })).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Export CSV' }));
+    expect(downloadFile).toHaveBeenCalledWith('logiroute-plan.csv', expect.stringContaining('Alpha'), 'text/csv;charset=utf-8');
+  });
+});
