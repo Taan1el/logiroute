@@ -12,6 +12,7 @@ import { VehicleController } from '../controllers/vehicle.controller.js';
 import { GeofenceController } from '../controllers/geofence.controller.js';
 import { DeliveryController } from '../controllers/delivery.controller.js';
 import { TelemetryController } from '../controllers/telemetry.controller.js';
+import { allowBody, allowQuery, checkIdParam } from '../http/validation.js';
 
 export function createApiRouter(db: DatabaseSync): Router {
   const router = Router();
@@ -34,32 +35,72 @@ export function createApiRouter(db: DatabaseSync): Router {
   const deliveryController = new DeliveryController(deliveryService);
   const telemetryController = new TelemetryController(telemetryService, fleetService);
 
+  // Every :id is an id this server made, so odd ones are refused before any lookup.
+  router.param('id', checkIdParam);
+
   // Health
   router.get('/health', (_req, res) => {
     res.json({ status: 'healthy', timestamp: new Date().toISOString() });
   });
 
   // Vehicles
-  router.get('/vehicles', vehicleController.list);
-  router.get('/vehicles/:id', vehicleController.getById);
-  router.get('/vehicles/:id/pings', telemetryController.listHistory);
-  router.patch('/vehicles/:id/status', vehicleController.updateStatus);
+  router.get('/vehicles', allowQuery(), vehicleController.list);
+  router.get('/vehicles/:id', allowQuery(), vehicleController.getById);
+  router.get('/vehicles/:id/pings', allowQuery('limit', 'before'), telemetryController.listHistory);
+  router.patch('/vehicles/:id/status', allowQuery(), allowBody({ status: { maxLength: 32 } }), vehicleController.updateStatus);
 
   // Geofences
-  router.get('/geofences', geofenceController.list);
-  router.post('/geofences', geofenceController.create);
+  router.get('/geofences', allowQuery(), geofenceController.list);
+  router.post(
+    '/geofences',
+    allowQuery(),
+    allowBody({
+      name: { maxLength: 80 },
+      center_lat: {},
+      center_lng: {},
+      radius_meters: {},
+      alert_on_enter: { kind: 'boolean' },
+      alert_on_exit: { kind: 'boolean' },
+      color: { kind: 'color' },
+    }),
+    geofenceController.create,
+  );
 
   // Deliveries
-  router.get('/deliveries', deliveryController.list);
-  router.get('/deliveries/:id', deliveryController.getById);
-  router.post('/deliveries', deliveryController.create);
-  router.patch('/deliveries/:id/status', deliveryController.updateStatus);
-  router.post('/deliveries/:id/assign', deliveryController.assignVehicle);
+  router.get('/deliveries', allowQuery('status'), deliveryController.list);
+  router.get('/deliveries/:id', allowQuery(), deliveryController.getById);
+  router.post(
+    '/deliveries',
+    allowQuery(),
+    allowBody({
+      destination_address: { maxLength: 200 },
+      pickup_lat: {},
+      pickup_lng: {},
+      dropoff_lat: {},
+      dropoff_lng: {},
+      vehicle_id: { maxLength: 64 },
+    }),
+    deliveryController.create,
+  );
+  router.patch('/deliveries/:id/status', allowQuery(), allowBody({ status: { maxLength: 32 } }), deliveryController.updateStatus);
+  router.post('/deliveries/:id/assign', allowQuery(), allowBody({ vehicle_id: { maxLength: 64 } }), deliveryController.assignVehicle);
 
   // Telemetry & Fleet Insights
-  router.post('/telemetry/ingest', telemetryController.ingest);
-  router.get('/alerts', telemetryController.listAlerts);
-  router.get('/metrics', telemetryController.getMetrics);
+  router.post(
+    '/telemetry/ingest',
+    allowQuery(),
+    allowBody({
+      vehicle_id: { maxLength: 64 },
+      lat: {},
+      lng: {},
+      speed_kmh: {},
+      battery_percent: {},
+      heading_deg: {},
+    }),
+    telemetryController.ingest,
+  );
+  router.get('/alerts', allowQuery('limit'), telemetryController.listAlerts);
+  router.get('/metrics', allowQuery(), telemetryController.getMetrics);
 
   return router;
 }
