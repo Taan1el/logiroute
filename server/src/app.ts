@@ -33,16 +33,22 @@ export const CONTENT_SECURITY_POLICY = {
   'frame-ancestors': ["'none'"],
 };
 
-const HEALTH_PATHS = new Set(['/api/health']);
+const HEALTH_PATHS = new Set(['/livez', '/readyz', '/api/health']);
 
 export interface AppOptions {
   config?: Partial<ServerConfig>;
   logger?: Logger;
 }
 
+/** What the health endpoints and the shutdown handler share. */
+export interface ServerState {
+  shuttingDown: boolean;
+}
+
 export interface AppContext {
   app: Express;
   db: DatabaseSync;
+  state: ServerState;
   logger: Logger;
 }
 
@@ -87,6 +93,7 @@ export function createApp(dbPath?: string, shouldSeed = true, options: AppOption
   const config: ServerConfig = { ...loadConfig(), ...options.config };
   const logger = options.logger ?? createLogger(config.logLevel);
 
+  const state: ServerState = { shuttingDown: false };
   const app = express();
   app.disable('x-powered-by');
   if (config.trustProxyHops > 0) app.set('trust proxy', config.trustProxyHops);
@@ -125,7 +132,27 @@ export function createApp(dbPath?: string, shouldSeed = true, options: AppOption
   );
   app.use((_req, res, next) => {
     res.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
+    // Once shutdown starts, tell keep-alive clients to open a new connection elsewhere.
+    if (state.shuttingDown) res.setHeader('Connection', 'close');
     next();
+  });
+
+  // Liveness has no dependencies; readiness checks the database and goes unready first on shutdown.
+  app.get('/livez', noStore, (_req, res) => {
+    res.json({ status: 'alive' });
+  });
+  app.get('/readyz', noStore, (_req, res) => {
+    if (state.shuttingDown) {
+      res.status(503).json({ status: 'shutting_down' });
+      return;
+    }
+    try {
+      db.prepare('SELECT 1').get();
+      res.json({ status: 'ready' });
+    } catch (err) {
+      res.req.log?.error({ err }, 'database check failed');
+      res.status(503).json({ status: 'database_unavailable' });
+    }
   });
 
   // Browsers get no cross-origin access unless CORS_ORIGINS lists their origin.
@@ -193,5 +220,5 @@ export function createApp(dbPath?: string, shouldSeed = true, options: AppOption
   });
   app.use(handleError);
 
-  return { app, db, logger };
+  return { app, db, state, logger };
 }
