@@ -44,6 +44,9 @@ export default defineConfig(({ mode }) => {
       globals: true,
       environment: 'jsdom',
       setupFiles: ['./src/test/setup.ts'],
+      // The accessibility scans walk the whole planner and take about 4 s on
+      // their own, so the 5 s default fails them on a busy machine.
+      testTimeout: 15000,
     },
   };
 });
